@@ -52,6 +52,16 @@ const userSchema = new mongoose.Schema(
       select: false,
       default: null,
     },
+    lastUsedVerificationTokenHash: {
+      type: String,
+      select: false,
+      default: null,
+    },
+    lastVerificationSentAt: {
+      type: Date,
+      select: false,
+      default: null,
+    },
   },
   {
     timestamps: { createdAt: true, updatedAt: true },

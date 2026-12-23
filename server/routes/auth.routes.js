@@ -20,7 +20,12 @@ const {
 const { sendVerificationEmail } = require('../services/emailService');
 const { requireAuth } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
-const { loginLimiter, registerLimiter, verificationLimiter } = require('../middleware/rateLimit');
+const {
+  loginLimiter,
+  registerLimiter,
+  verificationLimiter,
+  resendVerificationLimiter,
+} = require('../middleware/rateLimit');
 
 const router = express.Router();
 
@@ -93,16 +98,23 @@ router.post('/register', registerLimiter, validateBody(registerSchema), async (r
       emailVerified: false,
       verificationTokenHash: tokenHash,
       verificationExpiresAt: expiresAt,
+      lastVerificationSentAt: new Date(),
     });
 
     const baseUrl = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || env.appUrl;
     const verifyUrl = `${baseUrl.replace(/\/$/, '')}/verify-email.html?token=${rawToken}`;
-    await sendVerificationEmail({ to: normalizedEmail, name, verifyUrl });
+    try {
+      await sendVerificationEmail({ to: normalizedEmail, name, verifyUrl });
+    } catch (emailErr) {
+      // Avoid leaving a dead unverified account if the email API fails on signup
+      await User.deleteOne({ _id: user._id }).catch(() => {});
+      return next(emailErr);
+    }
 
     return res.status(201).json({
       ok: true,
       data: {
-        message: 'Registration successful. Please verify your email address before logging in.',
+        message: 'Registration successful! Please check your inbox for the verification link (expires in 24 hours).',
         user: user.toSafeJSON(),
       },
     });
@@ -118,63 +130,138 @@ router.get('/verify-email', verificationLimiter, async (req, res, next) => {
   try {
     const rawToken = String(req.query.token || '').trim();
     if (!rawToken || rawToken.length < 20) {
-      return next(new AppError(400, 'INVALID_TOKEN', 'Verification token is missing or invalid.'));
+      return next(new AppError(400, 'INVALID_TOKEN', 'This verification link is invalid or incomplete.'));
     }
 
     const tokenHash = hashToken(rawToken);
-    const user = await User.findOne({
+    const activeMatch = await User.findOne({
       verificationTokenHash: tokenHash,
-      verificationExpiresAt: { $gt: new Date() },
     }).select('+verificationTokenHash +verificationExpiresAt');
 
-    if (!user) {
+    if (activeMatch) {
+      if (activeMatch.emailVerified) {
+        return next(
+          new AppError(
+            400,
+            'TOKEN_ALREADY_USED',
+            'This verification link has already been used. Your email is already verified — you can log in now.'
+          )
+        );
+      }
+
+      if (!activeMatch.verificationExpiresAt || activeMatch.verificationExpiresAt.getTime() <= Date.now()) {
+        return next(
+          new AppError(
+            400,
+            'TOKEN_EXPIRED',
+            'This verification link has expired (links are valid for 24 hours). Please request a new verification link below.'
+          )
+        );
+      }
+
+      // Atomic single-use transition prevents race conditions on double-click
+      const updated = await User.findOneAndUpdate(
+        {
+          _id: activeMatch._id,
+          verificationTokenHash: tokenHash,
+          emailVerified: false,
+          verificationExpiresAt: { $gt: new Date() },
+        },
+        {
+          $set: {
+            emailVerified: true,
+            verificationTokenHash: null,
+            verificationExpiresAt: null,
+            lastUsedVerificationTokenHash: tokenHash,
+          },
+        },
+        { new: true }
+      );
+
+      if (!updated) {
+        return next(
+          new AppError(
+            400,
+            'TOKEN_ALREADY_USED',
+            'This verification link has already been used. Your email is already verified — you can log in now.'
+          )
+        );
+      }
+
+      return res.json({
+        ok: true,
+        data: {
+          message: 'Your email has been verified. You can now log in to Campus Live Radio.',
+        },
+      });
+    }
+
+    const usedMatch = await User.findOne({
+      lastUsedVerificationTokenHash: tokenHash,
+    }).select('emailVerified');
+
+    if (usedMatch) {
       return next(
-        new AppError(400, 'INVALID_OR_EXPIRED_TOKEN', 'This verification link is invalid or has expired.')
+        new AppError(
+          400,
+          'TOKEN_ALREADY_USED',
+          'This verification link has already been used. Your email is already verified — you can log in now.'
+        )
       );
     }
 
-    user.emailVerified = true;
-    user.verificationTokenHash = null;
-    user.verificationExpiresAt = null;
-    await user.save();
-
-    return res.json({
-      ok: true,
-      data: {
-        message: 'Your email has been verified. You can now log in to Campus Live Radio.',
-      },
-    });
+    return next(
+      new AppError(
+        400,
+        'INVALID_TOKEN',
+        'This verification link is invalid or was replaced by a newer link. Please request a fresh verification link below.'
+      )
+    );
   } catch (err) {
     return next(err);
   }
 });
 
-router.post('/resend-verification', verificationLimiter, validateBody(resendSchema), async (req, res, next) => {
-  try {
-    const normalizedEmail = req.validatedBody.email.toLowerCase();
-    const user = await User.findOne({ email: normalizedEmail, role: 'student' });
+const RESEND_COOLDOWN_MS = 60 * 1000;
 
-    if (user && !user.emailVerified) {
-      const { rawToken, tokenHash, expiresAt } = generateVerificationToken();
-      user.verificationTokenHash = tokenHash;
-      user.verificationExpiresAt = expiresAt;
-      await user.save();
-      const baseUrl = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || env.appUrl;
-      const verifyUrl = `${baseUrl.replace(/\/$/, '')}/verify-email.html?token=${rawToken}`;
-      await sendVerificationEmail({ to: user.email, name: user.name, verifyUrl });
+router.post(
+  '/resend-verification',
+  resendVerificationLimiter,
+  validateBody(resendSchema),
+  async (req, res, next) => {
+    try {
+      const normalizedEmail = req.validatedBody.email.toLowerCase();
+      const user = await User.findOne({ email: normalizedEmail, role: 'student' }).select(
+        '+lastVerificationSentAt'
+      );
+
+      if (user && !user.emailVerified) {
+        const lastSentMs = user.lastVerificationSentAt ? user.lastVerificationSentAt.getTime() : 0;
+        if (Date.now() - lastSentMs >= RESEND_COOLDOWN_MS) {
+          const { rawToken, tokenHash, expiresAt } = generateVerificationToken();
+          user.verificationTokenHash = tokenHash;
+          user.verificationExpiresAt = expiresAt;
+          user.lastVerificationSentAt = new Date();
+          await user.save();
+
+          const baseUrl = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || env.appUrl;
+          const verifyUrl = `${baseUrl.replace(/\/$/, '')}/verify-email.html?token=${rawToken}`;
+          await sendVerificationEmail({ to: user.email, name: user.name, verifyUrl });
+        }
+      }
+
+      // Generic message prevents account enumeration
+      return res.json({
+        ok: true,
+        data: {
+          message: 'If that unverified student account exists, a new verification link has been sent (valid for 24 hours).',
+        },
+      });
+    } catch (err) {
+      return next(err);
     }
-
-    // Generic message prevents account enumeration
-    return res.json({
-      ok: true,
-      data: {
-        message: 'If that unverified student account exists, a new verification link has been sent.',
-      },
-    });
-  } catch (err) {
-    return next(err);
   }
-});
+);
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

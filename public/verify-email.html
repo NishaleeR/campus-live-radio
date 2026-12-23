@@ -26,13 +26,13 @@
       </div>
 
       <hr style="border:0; border-top:1px solid var(--border-subtle); margin:20px 0;" />
-      <p class="muted" style="font-size:0.88rem; margin-bottom:12px;">Need a fresh verification link?</p>
+      <p class="muted" style="font-size:0.88rem; margin-bottom:12px;">Need a fresh verification link? Links expire after 24 hours and can only be used once.</p>
       <form id="resend-form">
         <div class="field">
           <label for="resend-email">College Email</label>
           <input class="input" id="resend-email" type="email" required placeholder="you@tce.edu" />
         </div>
-        <button type="submit" class="btn" style="width:100%;">Resend Verification Link</button>
+        <button id="resend-btn" type="submit" class="btn" style="width:100%;">Resend Verification Link</button>
       </form>
     </section>
   </main>
@@ -42,6 +42,8 @@
   <script>
     const alertBox = document.getElementById('verify-alert');
     const actions = document.getElementById('verify-actions');
+    const resendInput = document.getElementById('resend-email');
+    const resendBtn = document.getElementById('resend-btn');
     const token = new URLSearchParams(window.location.search).get('token');
 
     if (token) {
@@ -51,18 +53,29 @@
           actions.classList.remove('hidden');
         })
         .catch((err) => {
-          window.RadioUI.showAlert(alertBox, err.message, 'error');
+          if (err.code === 'TOKEN_ALREADY_USED') {
+            window.RadioUI.showAlert(alertBox, err.message, 'warn');
+            actions.classList.remove('hidden');
+          } else {
+            window.RadioUI.showAlert(alertBox, err.message, 'error');
+            resendInput.focus();
+          }
         });
     }
 
     document.getElementById('resend-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const email = document.getElementById('resend-email').value.trim();
+      const email = resendInput.value.trim();
+      resendBtn.disabled = true;
+      resendBtn.textContent = 'Sending…';
       try {
         const data = await window.RadioAPI.post('/api/auth/resend-verification', { email });
         window.RadioUI.showAlert(alertBox, data.message, 'success');
       } catch (err) {
         window.RadioUI.showAlert(alertBox, err.message, 'error');
+      } finally {
+        resendBtn.disabled = false;
+        resendBtn.textContent = 'Resend Verification Link';
       }
     });
   </script>

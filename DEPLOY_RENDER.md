@@ -61,7 +61,10 @@ No terminal or local installs required on your laptop.
 | `NODE_ENV` | `production` |
 | `COOKIE_SECURE` | `true` |
 | `ALLOWED_EMAIL_DOMAINS` | `tce.edu` |
-| `EMAIL_MODE` | `console` |
+| `EMAIL_MODE` | `brevo` *(or `console` for testing without email)* |
+| `EMAIL_VERIFICATION_TTL_HOURS` | `24` |
+| `BREVO_API_KEY` | Your Brevo API key (`xkeysib-...`) |
+| `EMAIL_FROM` | `Campus Live Radio <your-verified-brevo-sender-email>` |
 | `MONGODB_URI` | Your MongoDB Atlas connection string from Step 1 |
 | `SESSION_SECRET` | Click **Generate** (or paste a random 64-char hex string) |
 | `LIVEKIT_URL` | Your LiveKit Cloud URL (`wss://...livekit.cloud`) |
@@ -71,7 +74,6 @@ No terminal or local installs required on your laptop.
 | `ADMIN_NAME` | Your RJ display name |
 | `ADMIN_EMAIL` | Your RJ admin login email |
 | `ADMIN_PASSWORD` | Strong password (min 8 chars) |
-| `EMAIL_FROM` | `Campus Live Radio <no-reply@tce.edu>` |
 | `MAX_AUDIO_UPLOAD_MB` | `25` |
 | `MAX_ARTWORK_UPLOAD_MB` | `5` |
 
@@ -89,12 +91,15 @@ No terminal or local installs required on your laptop.
    - `"mongodbConfigured": true`
    - `"sessionSecretConfigured": true`
    - `"livekitConfigured": true`
+   - `"emailMode": "brevo"`
+   - `"brevoConfigured": true`
    - `"allowedEmailDomains": ["tce.edu"]`
 3. Open `https://<your-app>.onrender.com/login.html?tab=admin` and log in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
 4. Go to **Music Library**, upload an MP3/WAV track (stored safely in MongoDB GridFS!), add it to the queue.
 5. Open **Live Broadcast** console, allow microphone permission (Render gives you HTTPS automatically so phones & laptops work!), click **Go Live**.
 6. Register 2 student accounts using `@tce.edu` emails at `/register.html`.
-   - Since `EMAIL_MODE=console`, open Render **Logs** to copy each student's verification link (`/verify-email.html?token=...`) and open it in the browser.
+   - With `EMAIL_MODE=brevo`, each student receives a real single-use verification email (valid for 24 hours). Logs never print the API key or verification links.
+   - *(In `EMAIL_MODE=console` testing mode, copy the link from Render **Logs**.)*
 7. Open `/radio.html` on **two separate phones/browsers**, click **Listen Live**, and confirm both hear your voice + music together.
 8. Click **End Broadcast** and confirm both show `THE RADIO IS CURRENTLY OFF AIR`.
 

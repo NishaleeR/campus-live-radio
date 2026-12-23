@@ -72,9 +72,8 @@ describe('Phase 1: Setup & folder structure', () => {
       'LIVEKIT_API_KEY=',
       'LIVEKIT_API_SECRET=',
       'EMAIL_MODE=console',
-      'SMTP_HOST=',
-      'SMTP_USER=',
-      'SMTP_PASS=',
+      'BREVO_API_KEY=',
+      'EMAIL_FROM=',
       'ADMIN_EMAIL=',
       'ADMIN_PASSWORD=',
     ];
@@ -84,6 +83,7 @@ describe('Phase 1: Setup & folder structure', () => {
     assert.match(content, /^LIVEKIT_API_KEY=\s*$/m);
     assert.match(content, /^LIVEKIT_API_SECRET=\s*$/m);
     assert.match(content, /^SESSION_SECRET=\s*$/m);
+    assert.match(content, /^BREVO_API_KEY=\s*$/m);
     assert.match(content, /^ADMIN_PASSWORD=\s*$/m);
   });
 

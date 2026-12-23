@@ -13,7 +13,9 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       - key: EMAIL_MODE
-        value: console
+        value: brevo
+      - key: EMAIL_VERIFICATION_TTL_HOURS
+        value: "24"
       - key: ALLOWED_EMAIL_DOMAINS
         value: tce.edu
       - key: LIVEKIT_ROOM_NAME
@@ -32,11 +34,13 @@ services:
         sync: false
       - key: LIVEKIT_API_SECRET
         sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
       - key: ADMIN_NAME
         sync: false
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
-      - key: EMAIL_FROM
-        value: "Campus Live Radio <no-reply@tce.edu>"

@@ -51,20 +51,30 @@ LIVEKIT_API_KEY=<your livekit api key>
 LIVEKIT_API_SECRET=<your livekit api secret>
 LIVEKIT_ROOM_NAME=campus-live-radio
 
-# Email verification: "console" logs links to terminal; "smtp" sends via Nodemailer
+# Email verification mode: "console" (local dev logs) or "brevo" (HTTPS API for Render free plan)
 EMAIL_MODE=console
-SMTP_HOST=
-SMTP_PORT=587
-SMTP_SECURE=false
-SMTP_USER=
-SMTP_PASS=
-EMAIL_FROM="Campus Live Radio <no-reply@yourcollege.edu>"
+EMAIL_VERIFICATION_TTL_HOURS=24
+BREVO_API_KEY=
+EMAIL_FROM="Campus Live Radio <verified-sender@example.com>"
 
 # Admin seed script only
 ADMIN_NAME="Campus RJ"
 ADMIN_EMAIL="rj@yourcollege.edu"
 ADMIN_PASSWORD="<strong-admin-password>"
 ```
+
+### Setting up Brevo (Recommended for Render Free Plan — No SMTP)
+Render's free plan blocks outbound SMTP ports, so production uses Brevo's HTTPS API (`https://api.brevo.com/v3/smtp/email`):
+1. Create a free account at https://www.brevo.com and complete email verification.
+2. In Brevo, go to **Senders, Domains & Dedicated IPs → Senders** and click **Add a sender**.
+3. Enter your sender **Name** (e.g. `Campus Live Radio`) and a sender **Email** you own (a real Gmail or college email you can open).
+4. Open the confirmation email Brevo sends to that address and click the verification link until it shows **Verified**.
+5. Go to **SMTP & API → API Keys** and click **Generate a new API key**. Name it `campus-live-radio`, copy the key (starts with `xkeysib-`) immediately—Brevo only shows it once.
+6. Set in Render **Environment** (or your local `.env`):
+   - `EMAIL_MODE=brevo`
+   - `BREVO_API_KEY=<your copied Brevo API key>`
+   - `EMAIL_FROM="Campus Live Radio <your-verified-sender-email>"`
+7. Redeploy. Verification links expire after **24 hours**, work **once**, and are never logged in `brevo` mode. Admin accounts never require email verification.
 
 ---
 

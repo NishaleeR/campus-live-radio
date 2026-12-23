@@ -48,14 +48,8 @@ const env = {
 
   emailMode: (process.env.EMAIL_MODE || 'console').toLowerCase(),
   emailVerificationTtlHours: parseIntSafe(process.env.EMAIL_VERIFICATION_TTL_HOURS, 24),
-  smtp: {
-    host: process.env.SMTP_HOST || '',
-    port: parseIntSafe(process.env.SMTP_PORT, 587),
-    secure: parseBool(process.env.SMTP_SECURE, false),
-    user: process.env.SMTP_USER || '',
-    pass: process.env.SMTP_PASS || '',
-    from: process.env.EMAIL_FROM || 'Campus Live Radio <no-reply@yourcollege.edu>',
-  },
+  brevoApiKey: process.env.BREVO_API_KEY || '',
+  emailFrom: process.env.EMAIL_FROM || 'Campus Live Radio <no-reply@yourcollege.edu>',
 
   maxAudioUploadMb: parseIntSafe(process.env.MAX_AUDIO_UPLOAD_MB, 25),
   maxArtworkUploadMb: parseIntSafe(process.env.MAX_ARTWORK_UPLOAD_MB, 5),
@@ -67,6 +61,10 @@ function isRealValue(value, placeholderMarkers = []) {
 }
 
 function getConfigStatus() {
+  const emailMode = (process.env.EMAIL_MODE || env.emailMode || 'console').toLowerCase();
+  const brevoApiKey = process.env.BREVO_API_KEY ?? env.brevoApiKey;
+  const emailFrom = process.env.EMAIL_FROM ?? env.emailFrom;
+
   return {
     nodeEnv: env.nodeEnv,
     mongodbConfigured: isRealValue(env.mongodbUri),
@@ -76,11 +74,8 @@ function getConfigStatus() {
       isRealValue(env.livekitApiKey) &&
       isRealValue(env.livekitApiSecret),
     allowedEmailDomains: env.allowedEmailDomains,
-    emailMode: env.emailMode,
-    smtpConfigured:
-      isRealValue(env.smtp.host) &&
-      isRealValue(env.smtp.user) &&
-      isRealValue(env.smtp.pass),
+    emailMode,
+    brevoConfigured: isRealValue(brevoApiKey) && isRealValue(emailFrom, ['no-reply@yourcollege.edu']),
   };
 }
 

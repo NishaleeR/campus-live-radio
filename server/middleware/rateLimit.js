@@ -39,6 +39,12 @@ const verificationLimiter = makeLimiter({
   message: 'Too many verification requests. Please try again later.',
 });
 
+const resendVerificationLimiter = makeLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 3,
+  message: 'Too many resend requests. Please wait 15 minutes before trying again.',
+});
+
 const uploadLimiter = makeLimiter({
   windowMs: 15 * 60 * 1000,
   max: 60,
@@ -49,5 +55,6 @@ module.exports = {
   loginLimiter,
   registerLimiter,
   verificationLimiter,
+  resendVerificationLimiter,
   uploadLimiter,
 };
