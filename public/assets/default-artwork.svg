@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-label="Campus Live Radio default artwork">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1026"/>
+      <stop offset="50%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#0f2847"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8b5cf6"/>
+      <stop offset="50%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="400" fill="url(#bg)"/>
+  <circle cx="200" cy="200" r="145" fill="none" stroke="url(#accent)" stroke-width="2" opacity="0.28"/>
+  <circle cx="200" cy="200" r="105" fill="none" stroke="url(#accent)" stroke-width="3" opacity="0.45"/>
+  <circle cx="200" cy="200" r="65" fill="none" stroke="url(#accent)" stroke-width="4" opacity="0.7"/>
+  <circle cx="200" cy="200" r="24" fill="url(#accent)"/>
+  <rect x="195" y="220" width="10" height="72" rx="5" fill="#e2e8f0" opacity="0.9"/>
+  <rect x="165" y="286" width="70" height="10" rx="5" fill="url(#accent)"/>
+</svg>

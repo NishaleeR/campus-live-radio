@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Playlist Management — Campus Live Radio</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+  <link rel="stylesheet" href="/css/radio.css" />
+  <link rel="stylesheet" href="/css/admin.css" />
+</head>
+<body>
+  <div class="admin-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/admin/dashboard.html"><span class="brand-mark">◉</span><span>Studio Console</span></a>
+      <nav class="sidebar-nav">
+        <a class="sidebar-link" href="/admin/dashboard.html">Live Broadcast</a>
+        <a class="sidebar-link" href="/admin/library.html">Music Library</a>
+        <a class="sidebar-link active" href="/admin/playlist.html">Playlist Queue</a>
+        <a class="sidebar-link" href="/admin/history.html">Broadcast History</a>
+        <a class="sidebar-link" href="/radio.html">Listener View</a>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="subtle">Signed in as <strong id="admin-name" style="color:var(--text-primary);">RJ</strong></div>
+        <button type="button" class="btn btn-sm btn-ghost" data-logout>Logout</button>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <div class="page-header">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <button id="mobile-menu-btn" type="button" class="btn btn-sm mobile-menu-btn">Menu</button>
+          <div>
+            <h1>Playlist Management</h1>
+            <p class="subtle">Drag rows or use arrows to reorder the live queue. Changes sync instantly.</p>
+          </div>
+        </div>
+        <a class="btn btn-primary" href="/admin/dashboard.html">Back to Console</a>
+      </div>
+
+      <div class="admin-grid">
+        <section class="card">
+          <div class="card-title"><span>Active Broadcast Queue</span></div>
+          <div id="playlist-list" class="list-stack"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-title">
+            <span>Add from Library</span>
+            <a class="subtle" href="/admin/library.html">Upload More</a>
+          </div>
+          <div id="available-library-list" class="list-stack"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/playlist.js"></script>
+</body>
+</html>

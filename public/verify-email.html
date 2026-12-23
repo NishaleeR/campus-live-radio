@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verify Email — Campus Live Radio</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/"><span class="brand-mark">◉</span><span>Campus Live Radio</span></a>
+      <nav class="nav-links"><a href="/login.html">Login</a></nav>
+    </div>
+  </header>
+
+  <main class="auth-shell">
+    <section class="card auth-card">
+      <h1 style="font-size:1.55rem; margin-bottom:10px;">Email Verification</h1>
+      <div id="verify-alert" class="hidden" role="alert"></div>
+      <div id="verify-actions" class="hidden" style="margin-bottom:18px;">
+        <a class="btn btn-primary" href="/login.html" style="width:100%;">Go to Student Login</a>
+      </div>
+
+      <hr style="border:0; border-top:1px solid var(--border-subtle); margin:20px 0;" />
+      <p class="muted" style="font-size:0.88rem; margin-bottom:12px;">Need a fresh verification link?</p>
+      <form id="resend-form">
+        <div class="field">
+          <label for="resend-email">College Email</label>
+          <input class="input" id="resend-email" type="email" required placeholder="you@tce.edu" />
+        </div>
+        <button type="submit" class="btn" style="width:100%;">Resend Verification Link</button>
+      </form>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script>
+    const alertBox = document.getElementById('verify-alert');
+    const actions = document.getElementById('verify-actions');
+    const token = new URLSearchParams(window.location.search).get('token');
+
+    if (token) {
+      window.RadioAPI.get(`/api/auth/verify-email?token=${encodeURIComponent(token)}`)
+        .then((data) => {
+          window.RadioUI.showAlert(alertBox, data.message || 'Email verified!', 'success');
+          actions.classList.remove('hidden');
+        })
+        .catch((err) => {
+          window.RadioUI.showAlert(alertBox, err.message, 'error');
+        });
+    }
+
+    document.getElementById('resend-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('resend-email').value.trim();
+      try {
+        const data = await window.RadioAPI.post('/api/auth/resend-verification', { email });
+        window.RadioUI.showAlert(alertBox, data.message, 'success');
+      } catch (err) {
+        window.RadioUI.showAlert(alertBox, err.message, 'error');
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RJ Studio Console — Campus Live Radio</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+  <link rel="stylesheet" href="/css/radio.css" />
+  <link rel="stylesheet" href="/css/admin.css" />
+</head>
+<body>
+  <div class="admin-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/admin/dashboard.html"><span class="brand-mark">◉</span><span>Studio Console</span></a>
+      <nav class="sidebar-nav">
+        <a class="sidebar-link active" href="/admin/dashboard.html">Live Broadcast</a>
+        <a class="sidebar-link" href="/admin/library.html">Music Library</a>
+        <a class="sidebar-link" href="/admin/playlist.html">Playlist Queue</a>
+        <a class="sidebar-link" href="/admin/history.html">Broadcast History</a>
+        <a class="sidebar-link" href="/radio.html">Listener View</a>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="subtle">Signed in as <strong id="admin-name" style="color:var(--text-primary);">RJ</strong></div>
+        <button type="button" class="btn btn-sm btn-ghost" data-logout>Logout</button>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <div class="page-header">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <button id="mobile-menu-btn" type="button" class="btn btn-sm mobile-menu-btn">Menu</button>
+          <div>
+            <h1>Live Broadcast Console</h1>
+            <p id="lk-status" class="subtle">Audio engine standing by</p>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <span id="live-status-badge" class="badge badge-off">
+            <span class="dot"></span>
+            <span id="live-status-text">OFF AIR</span>
+          </span>
+          <button id="resume-audio-btn" type="button" class="btn btn-primary hidden">Resume Live Audio</button>
+          <button id="go-live-btn" type="button" class="btn btn-live">Go Live</button>
+          <button id="end-broadcast-btn" type="button" class="btn btn-danger hidden">End Broadcast</button>
+        </div>
+      </div>
+
+      <div id="mic-alert" class="hidden" role="alert"></div>
+      <div id="tab-alert" class="hidden" role="alert"></div>
+
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Active RJ</div>
+          <div id="kpi-rj" class="kpi-value" style="font-size:1.15rem;">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Unique Listeners</div>
+          <div id="kpi-listeners" class="kpi-value mono">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">On-Air Duration</div>
+          <div id="kpi-duration" class="kpi-value mono">0:00</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Current Track</div>
+          <div id="kpi-song" class="kpi-value" style="font-size:1.05rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">No Track</div>
+        </div>
+      </section>
+
+      <div class="admin-grid">
+        <!-- Left column: Mixer + Music Deck -->
+        <div style="display:grid; gap:18px;">
+          <section class="card">
+            <div class="card-title">
+              <span>Live Audio Mixer</span>
+              <span class="badge badge-purple">1 Mixed Track · DTX Off</span>
+            </div>
+
+            <div class="mode-pills" role="group" aria-label="Broadcast mixer mode">
+              <button type="button" class="mode-pill" data-mode="mic_only">Mic Only</button>
+              <button type="button" class="mode-pill active" data-mode="music_only">Music Only</button>
+              <button type="button" class="mode-pill" data-mode="mic_music">Mic + Music</button>
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:18px;">
+              <button id="mic-mute-btn" type="button" class="btn btn-sm">Mute Mic</button>
+              <button id="retry-mic-btn" type="button" class="btn btn-sm btn-ghost hidden">Retry Mic</button>
+              <label class="toggle"><input id="ec-toggle" type="checkbox" checked /><span>Echo Cancellation</span></label>
+              <label class="toggle"><input id="ns-toggle" type="checkbox" checked /><span>Noise Suppression</span></label>
+            </div>
+
+            <div class="fader-row">
+              <div class="fader-head"><span>Microphone Gain (no RJ loopback)</span><span id="mic-vol-lbl" class="mono">85%</span></div>
+              <input id="mic-vol" type="range" min="0" max="150" value="85" />
+              <div class="meter-track"><div id="mic-meter" class="meter-fill"></div></div>
+            </div>
+
+            <div class="fader-row">
+              <div class="fader-head"><span>Music Deck Gain</span><span id="music-vol-lbl" class="mono">80%</span></div>
+              <input id="music-vol" type="range" min="0" max="150" value="80" />
+              <div class="meter-track"><div id="music-meter" class="meter-fill"></div></div>
+            </div>
+
+            <div class="fader-row">
+              <div class="fader-head"><span>Master Output Gain</span><span id="master-vol-lbl" class="mono">100%</span></div>
+              <input id="master-vol" type="range" min="0" max="150" value="100" />
+              <div class="meter-track"><div id="master-meter" class="meter-fill"></div></div>
+            </div>
+
+            <div class="fader-row" style="margin-bottom:0;">
+              <div class="fader-head"><span>Local Music Monitor (headphones only — never includes mic)</span><span id="monitor-vol-lbl" class="mono">0%</span></div>
+              <input id="monitor-vol" type="range" min="0" max="100" value="0" />
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-title">
+              <span>Music Deck</span>
+              <span id="deck-time" class="subtle mono">0:00 / 0:00</span>
+            </div>
+
+            <div style="display:flex; gap:14px; align-items:center; margin-bottom:14px;">
+              <img id="deck-artwork" src="/assets/default-artwork.svg" alt="Deck artwork" style="width:68px; height:68px; border-radius:10px; object-fit:cover; border:1px solid var(--border-glow);" />
+              <div style="min-width:0; flex:1;">
+                <div id="deck-title" style="font-size:1.1rem; font-weight:700;">Select a song from queue</div>
+                <div id="deck-artist" class="muted" style="font-size:0.9rem;">—</div>
+              </div>
+            </div>
+
+            <input id="deck-seek" type="range" min="0" max="100" value="0" aria-label="Track position" />
+
+            <div class="transport-row">
+              <button id="deck-play-btn" type="button" class="btn btn-primary">Play / Resume</button>
+              <button id="deck-pause-btn" type="button" class="btn">Pause</button>
+              <button id="deck-skip-btn" type="button" class="btn">Skip Next</button>
+              <a class="btn btn-ghost" href="/admin/playlist.html">Manage Playlist</a>
+            </div>
+            <audio id="deck-audio" crossOrigin="anonymous" preload="auto"></audio>
+          </section>
+        </div>
+
+        <!-- Right column: Queue + Announcements -->
+        <div style="display:grid; gap:18px; align-content:start;">
+          <section class="card">
+            <div class="card-title">
+              <span>Live Queue</span>
+              <a class="subtle" href="/admin/library.html">+ Upload</a>
+            </div>
+            <div id="admin-queue-list" class="list-stack" style="max-height:300px; overflow-y:auto;">
+              <p class="subtle">Loading playlist…</p>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-title"><span>Live Announcements</span></div>
+            <form id="announcement-form" style="margin-bottom:14px;">
+              <div class="field">
+                <label for="announcement-input">Broadcast Message to All Listeners</label>
+                <textarea id="announcement-input" class="textarea" maxlength="500" placeholder="Shoutout requests open!"></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">Send Announcement</button>
+            </form>
+            <div id="admin-announcement-list" class="list-stack" style="max-height:220px; overflow-y:auto;">
+              <p class="subtle">No announcements sent in this broadcast.</p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/vendor/livekit-client.umd.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/socketClient.js"></script>
+  <script src="/js/audioEngine.js"></script>
+  <script src="/js/livekitPublisher.js"></script>
+  <script src="/js/adminDashboard.js"></script>
+</body>
+</html>

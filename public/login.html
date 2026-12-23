@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Campus Live Radio</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/"><span class="brand-mark">◉</span><span>Campus Live Radio</span></a>
+      <nav class="nav-links">
+        <a href="/register.html">Register</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="auth-shell">
+    <section class="card auth-card">
+      <div class="auth-tabs" role="tablist">
+        <button id="tab-student" type="button" class="auth-tab active" role="tab">Student Login</button>
+        <button id="tab-admin" type="button" class="auth-tab" role="tab">RJ Admin Login</button>
+      </div>
+
+      <h1 id="login-heading" style="font-size:1.55rem; margin-bottom:6px;">Student Sign In</h1>
+      <p id="login-sub" class="muted" style="font-size:0.9rem; margin-bottom:18px;">Listen to live campus radio with your verified account.</p>
+
+      <div id="login-alert" class="hidden" role="alert"></div>
+
+      <form id="login-form">
+        <div class="field">
+          <label for="email">Email Address</label>
+          <input class="input" id="email" name="email" type="email" required autocomplete="email" placeholder="you@tce.edu" />
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input class="input" id="password" name="password" type="password" required autocomplete="current-password" />
+        </div>
+        <button id="login-submit" type="submit" class="btn btn-primary" style="width:100%;">Sign In</button>
+      </form>
+
+      <div id="student-links" style="margin-top:16px; display:flex; justify-content:space-between; font-size:0.86rem;">
+        <a href="/register.html">Need an account?</a>
+        <a href="/verify-email.html">Resend verification</a>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script>
+    const tabStudent = document.getElementById('tab-student');
+    const tabAdmin = document.getElementById('tab-admin');
+    const heading = document.getElementById('login-heading');
+    const sub = document.getElementById('login-sub');
+    const studentLinks = document.getElementById('student-links');
+    const alertBox = document.getElementById('login-alert');
+    const form = document.getElementById('login-form');
+    const submitBtn = document.getElementById('login-submit');
+
+    let mode = new URLSearchParams(window.location.search).get('tab') === 'admin' ? 'admin' : 'student';
+
+    function applyMode(nextMode) {
+      mode = nextMode;
+      const isAdmin = mode === 'admin';
+      tabStudent.classList.toggle('active', !isAdmin);
+      tabAdmin.classList.toggle('active', isAdmin);
+      heading.textContent = isAdmin ? 'RJ Admin Console' : 'Student Sign In';
+      sub.textContent = isAdmin
+        ? 'Admins are seeded via CLI and use this separate studio login.'
+        : 'Listen to live campus radio with your verified account.';
+      studentLinks.classList.toggle('hidden', isAdmin);
+      window.RadioUI.showAlert(alertBox, '');
+    }
+
+    tabStudent.addEventListener('click', () => applyMode('student'));
+    tabAdmin.addEventListener('click', () => applyMode('admin'));
+    applyMode(mode);
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      window.RadioUI.showAlert(alertBox, '');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Signing in…';
+      try {
+        const endpoint = mode === 'admin' ? '/api/auth/admin/login' : '/api/auth/login';
+        await window.RadioAPI.post(endpoint, {
+          email: form.email.value.trim(),
+          password: form.password.value,
+        });
+        window.location.href = mode === 'admin' ? '/admin/dashboard.html' : '/radio.html';
+      } catch (err) {
+        window.RadioUI.showAlert(alertBox, err.message);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Sign In';
+      }
+    });
+  </script>
+</body>
+</html>

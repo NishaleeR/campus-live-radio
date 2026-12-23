@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Uploaded media (keep directory placeholders)
+uploads/audio/*
+!uploads/audio/.gitkeep
+uploads/artwork/*
+!uploads/artwork/.gitkeep
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Local TLS certs for LAN HTTPS testing
+certs/
+*.pem
+*.key
+*.crt

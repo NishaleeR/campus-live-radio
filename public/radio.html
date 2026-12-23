@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Radio — Campus Live Radio</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+  <link rel="stylesheet" href="/css/radio.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/radio.html"><span class="brand-mark">◉</span><span>Campus Live Radio</span></a>
+      <nav class="nav-links">
+        <a class="active" href="/radio.html">Listen</a>
+        <a href="/profile.html">Profile</a>
+        <a id="admin-nav-link" class="hidden" href="/admin/dashboard.html">RJ Console</a>
+        <span id="user-chip" class="badge badge-purple">Listener</span>
+        <button type="button" class="btn btn-sm btn-ghost" data-logout>Logout</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="radio-grid">
+      <!-- Main player column -->
+      <section class="card player-hero">
+        <div class="player-top">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span id="onair-badge" class="badge badge-off">
+              <span class="dot"></span>
+              <span id="onair-text">OFF AIR</span>
+            </span>
+            <span id="rj-speaking-pill" class="speaking-pill hidden">
+              <span class="speaking-bars"><span></span><span></span><span></span></span>
+              <span>RJ speaking</span>
+            </span>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span class="badge badge-cyan"><span id="listener-count">0</span> listening</span>
+            <span class="badge mono" id="live-duration">0:00</span>
+          </div>
+        </div>
+
+        <div id="rj-reconnect-banner" class="alert alert-warn hidden">
+          RJ connection dropped briefly — waiting for studio to reconnect…
+        </div>
+
+        <!-- LIVE view -->
+        <div id="live-section" class="hidden">
+          <div class="now-playing">
+            <img id="now-artwork" class="artwork" src="/assets/default-artwork.svg" alt="Current song artwork" />
+            <div style="min-width:0;">
+              <h1 id="now-title" class="track-title">Live Broadcast</h1>
+              <div id="now-artist" class="track-artist">Campus Live Radio</div>
+              <div class="rj-meta">
+                <span id="rj-name" class="badge badge-purple">RJ: —</span>
+                <span id="stream-status" class="subtle">Click Listen Live to start audio</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="viz-row" class="viz-row" aria-hidden="true"></div>
+
+          <div class="player-controls">
+            <button id="listen-btn" type="button" class="btn btn-primary btn-lg">Listen Live</button>
+            <button id="mute-btn" type="button" class="btn btn-ghost">Mute</button>
+            <div class="volume-control">
+              <span class="subtle">Vol</span>
+              <input id="volume-slider" type="range" min="0" max="100" value="85" aria-label="Playback volume" />
+              <span id="volume-label" class="subtle mono" style="width:38px; text-align:right;">85%</span>
+            </div>
+          </div>
+          <audio id="radio-audio" autoplay playsinline></audio>
+        </div>
+
+        <!-- OFFLINE view -->
+        <div id="offline-section" class="offline-banner">
+          <span class="badge badge-off"><span class="dot"></span><span>Standby</span></span>
+          <h2 id="offline-heading">THE RADIO IS CURRENTLY OFF AIR</h2>
+          <p class="muted">Keep this tab open — the player will light up automatically the moment an RJ goes live.</p>
+        </div>
+      </section>
+
+      <!-- Side info column -->
+      <div style="display:grid; gap:18px;">
+        <section class="card">
+          <div class="card-title"><span>Announcements</span></div>
+          <div id="announcement-list" class="list-stack">
+            <p class="subtle">No announcements yet.</p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-title"><span>Up Next</span></div>
+          <div id="upcoming-list" class="list-stack">
+            <p class="subtle">Queue appears when live.</p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-title"><span>Recently Played</span></div>
+          <div id="recent-list" class="list-stack">
+            <p class="subtle">Recent tracks appear when live.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/vendor/livekit-client.umd.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/socketClient.js"></script>
+  <script src="/js/livekitSubscriber.js"></script>
+  <script src="/js/studentRadio.js"></script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Campus Live Radio — Live Broadcast Station</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+  <link rel="stylesheet" href="/css/radio.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">◉</span>
+        <span>Campus Live Radio</span>
+      </a>
+      <nav class="nav-links">
+        <a href="/login.html">Student Login</a>
+        <a href="/login.html?tab=admin">RJ Admin</a>
+        <a class="btn btn-primary btn-sm" href="/register.html">Join as Student</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div>
+        <div style="margin-bottom: 16px;">
+          <span id="landing-badge" class="badge badge-off">
+            <span class="dot"></span>
+            <span id="landing-badge-text">OFF AIR</span>
+          </span>
+        </div>
+        <h1>Your Campus. Live On Air.</h1>
+        <p>
+          One studio booth streaming live RJ voice and studio-grade music directly to students across campus. Zero downloads, ultra-low latency, real-time announcements.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary btn-lg" href="/radio.html">Tune In Live</a>
+          <a class="btn btn-lg" href="/register.html">Create Student Account</a>
+          <a class="btn btn-ghost btn-lg" href="/login.html?tab=admin">RJ Studio Console</a>
+        </div>
+      </div>
+
+      <div class="card player-hero">
+        <div class="card-title">
+          <span>Station Feed</span>
+          <span class="badge badge-cyan"><span id="landing-listeners">0</span> listening</span>
+        </div>
+        <div style="display:flex; gap:16px; align-items:center;">
+          <img id="landing-artwork" src="/assets/default-artwork.svg" alt="Station artwork" style="width:92px; height:92px; border-radius:12px; object-fit:cover; border:1px solid rgba(139,92,246,0.4);" />
+          <div style="min-width:0;">
+            <div id="landing-title" style="font-size:1.15rem; font-weight:800; margin-bottom:4px;">THE RADIO IS CURRENTLY OFF AIR</div>
+            <div id="landing-subtitle" class="muted" style="font-size:0.9rem;">Sign in with your college email to listen when the next show goes live.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="feature-grid">
+      <div class="card">
+        <div class="card-title"><span class="badge badge-purple">Web Audio</span></div>
+        <h3 style="margin-bottom:8px;">Studio Voice + Music Mix</h3>
+        <p class="muted" style="font-size:0.92rem;">Seamless real-time mixing between RJ mic and music tracks without dropping or republishing the live stream.</p>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="badge badge-cyan">LiveKit SFU</span></div>
+        <h3 style="margin-bottom:8px;">One-to-Many Low Latency</h3>
+        <p class="muted" style="font-size:0.92rem;">High-quality music preset with DTX disabled, instant late-joiner playback, and strict subscribe-only student tokens.</p>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="badge badge-purple">Campus Only</span></div>
+        <h3 style="margin-bottom:8px;">Verified Student Access</h3>
+        <p class="muted" style="font-size:0.92rem;">Restricted to allowed college email domains with email verification, httpOnly sessions, and role-protected studio controls.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    (async function () {
+      try {
+        const data = await window.RadioAPI.get('/api/broadcast/public-status');
+        const badge = document.getElementById('landing-badge');
+        const badgeText = document.getElementById('landing-badge-text');
+        const listeners = document.getElementById('landing-listeners');
+        const title = document.getElementById('landing-title');
+        const subtitle = document.getElementById('landing-subtitle');
+        const artwork = document.getElementById('landing-artwork');
+
+        listeners.textContent = String(data.listenerCount || 0);
+        if (data.status === 'live') {
+          badge.className = 'badge badge-live';
+          badgeText.textContent = 'ON AIR';
+          title.textContent = data.currentSong ? data.currentSong.title : 'Live Broadcast Now';
+          subtitle.textContent = data.currentSong
+            ? `${data.currentSong.artist} · RJ ${data.rjName || 'Campus RJ'}`
+            : `Hosted by ${data.rjName || 'Campus RJ'}`;
+          if (data.currentSong?.albumArtwork) artwork.src = data.currentSong.albumArtwork;
+        } else {
+          badge.className = 'badge badge-off';
+          badgeText.textContent = 'OFF AIR';
+          title.textContent = data.offlineMessage || 'THE RADIO IS CURRENTLY OFF AIR';
+        }
+      } catch (_err) {
+        // Keep default offline UI
+      }
+    })();
+  </script>
+</body>
+</html>

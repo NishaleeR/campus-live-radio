@@ -1,0 +1,42 @@
+services:
+  - type: web
+    name: campus-live-radio
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: EMAIL_MODE
+        value: console
+      - key: ALLOWED_EMAIL_DOMAINS
+        value: tce.edu
+      - key: LIVEKIT_ROOM_NAME
+        value: campus-live-radio
+      - key: MAX_AUDIO_UPLOAD_MB
+        value: "25"
+      - key: MAX_ARTWORK_UPLOAD_MB
+        value: "5"
+      - key: MONGODB_URI
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      - key: ADMIN_NAME
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: EMAIL_FROM
+        value: "Campus Live Radio <no-reply@tce.edu>"

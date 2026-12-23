@@ -1,0 +1,244 @@
+'use strict';
+
+const express = require('express');
+const { z } = require('zod');
+const User = require('../models/User');
+const { env } = require('../config/env');
+const { AppError } = require('../utils/errors');
+const {
+  isAllowedEmailDomain,
+  getAllowedEmailDomains,
+  hashPassword,
+  verifyPassword,
+  generateVerificationToken,
+  hashToken,
+  setSessionCookie,
+  clearSessionCookie,
+} = require('../services/authService');
+const { sendVerificationEmail } = require('../services/emailService');
+const { requireAuth } = require('../middleware/auth');
+const { validateBody } = require('../middleware/validate');
+const { loginLimiter, registerLimiter, verificationLimiter } = require('../middleware/rateLimit');
+
+const router = express.Router();
+
+const registerSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Full name must be at least 2 characters.').max(120),
+    studentId: z
+      .string()
+      .trim()
+      .min(3, 'Student ID must be at least 3 characters.')
+      .max(64)
+      .regex(/^[A-Za-z0-9._-]+$/, 'Student ID can only contain letters, numbers, dots, underscores, or hyphens.'),
+    email: z.string().trim().email('Enter a valid college email address.').max(180),
+    password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters.')
+      .max(128),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match.',
+    path: ['confirmPassword'],
+  });
+
+const loginSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address.'),
+  password: z.string().min(1, 'Password is required.'),
+});
+
+const resendSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address.'),
+});
+
+router.post('/register', registerLimiter, validateBody(registerSchema), async (req, res, next) => {
+  try {
+    const { name, studentId, email, password } = req.validatedBody;
+    const normalizedEmail = email.toLowerCase();
+    const normalizedStudentId = studentId.toUpperCase();
+
+    if (!isAllowedEmailDomain(normalizedEmail)) {
+      const allowed = getAllowedEmailDomains().join(', ');
+      return next(
+        new AppError(
+          400,
+          'EMAIL_DOMAIN_NOT_ALLOWED',
+          `Only college emails from ${allowed} are allowed to register.`
+        )
+      );
+    }
+
+    const existing = await User.findOne({
+      $or: [{ email: normalizedEmail }, { studentId: normalizedStudentId }],
+    });
+    if (existing) {
+      if (existing.email === normalizedEmail) {
+        return next(new AppError(409, 'EMAIL_EXISTS', 'An account with this email already exists.'));
+      }
+      return next(new AppError(409, 'STUDENT_ID_EXISTS', 'An account with this student ID already exists.'));
+    }
+
+    const passwordHash = await hashPassword(password);
+    const { rawToken, tokenHash, expiresAt } = generateVerificationToken();
+
+    const user = await User.create({
+      name,
+      studentId: normalizedStudentId,
+      email: normalizedEmail,
+      passwordHash,
+      role: 'student',
+      emailVerified: false,
+      verificationTokenHash: tokenHash,
+      verificationExpiresAt: expiresAt,
+    });
+
+    const baseUrl = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || env.appUrl;
+    const verifyUrl = `${baseUrl.replace(/\/$/, '')}/verify-email.html?token=${rawToken}`;
+    await sendVerificationEmail({ to: normalizedEmail, name, verifyUrl });
+
+    return res.status(201).json({
+      ok: true,
+      data: {
+        message: 'Registration successful. Please verify your email address before logging in.',
+        user: user.toSafeJSON(),
+      },
+    });
+  } catch (err) {
+    if (err && err.code === 11000) {
+      return next(new AppError(409, 'DUPLICATE_ACCOUNT', 'Email or Student ID is already registered.'));
+    }
+    return next(err);
+  }
+});
+
+router.get('/verify-email', verificationLimiter, async (req, res, next) => {
+  try {
+    const rawToken = String(req.query.token || '').trim();
+    if (!rawToken || rawToken.length < 20) {
+      return next(new AppError(400, 'INVALID_TOKEN', 'Verification token is missing or invalid.'));
+    }
+
+    const tokenHash = hashToken(rawToken);
+    const user = await User.findOne({
+      verificationTokenHash: tokenHash,
+      verificationExpiresAt: { $gt: new Date() },
+    }).select('+verificationTokenHash +verificationExpiresAt');
+
+    if (!user) {
+      return next(
+        new AppError(400, 'INVALID_OR_EXPIRED_TOKEN', 'This verification link is invalid or has expired.')
+      );
+    }
+
+    user.emailVerified = true;
+    user.verificationTokenHash = null;
+    user.verificationExpiresAt = null;
+    await user.save();
+
+    return res.json({
+      ok: true,
+      data: {
+        message: 'Your email has been verified. You can now log in to Campus Live Radio.',
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/resend-verification', verificationLimiter, validateBody(resendSchema), async (req, res, next) => {
+  try {
+    const normalizedEmail = req.validatedBody.email.toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail, role: 'student' });
+
+    if (user && !user.emailVerified) {
+      const { rawToken, tokenHash, expiresAt } = generateVerificationToken();
+      user.verificationTokenHash = tokenHash;
+      user.verificationExpiresAt = expiresAt;
+      await user.save();
+      const baseUrl = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || env.appUrl;
+      const verifyUrl = `${baseUrl.replace(/\/$/, '')}/verify-email.html?token=${rawToken}`;
+      await sendVerificationEmail({ to: user.email, name: user.name, verifyUrl });
+    }
+
+    // Generic message prevents account enumeration
+    return res.json({
+      ok: true,
+      data: {
+        message: 'If that unverified student account exists, a new verification link has been sent.',
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/login', loginLimiter, validateBody(loginSchema), async (req, res, next) => {
+  try {
+    const normalizedEmail = req.validatedBody.email.toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail }).select('+passwordHash');
+
+    if (!user || user.role !== 'student') {
+      return next(new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.'));
+    }
+
+    const valid = await verifyPassword(req.validatedBody.password, user.passwordHash);
+    if (!valid) {
+      return next(new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.'));
+    }
+
+    if (!user.emailVerified) {
+      return next(
+        new AppError(
+          403,
+          'EMAIL_NOT_VERIFIED',
+          'Please verify your email address before logging in. Check your inbox or server console.'
+        )
+      );
+    }
+
+    setSessionCookie(res, user);
+    return res.json({
+      ok: true,
+      data: { user: user.toSafeJSON() },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/admin/login', loginLimiter, validateBody(loginSchema), async (req, res, next) => {
+  try {
+    const normalizedEmail = req.validatedBody.email.toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail }).select('+passwordHash');
+
+    if (!user || user.role !== 'admin') {
+      return next(new AppError(401, 'INVALID_CREDENTIALS', 'Invalid admin email or password.'));
+    }
+
+    const valid = await verifyPassword(req.validatedBody.password, user.passwordHash);
+    if (!valid) {
+      return next(new AppError(401, 'INVALID_CREDENTIALS', 'Invalid admin email or password.'));
+    }
+
+    setSessionCookie(res, user);
+    return res.json({
+      ok: true,
+      data: { user: user.toSafeJSON() },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/logout', (req, res) => {
+  clearSessionCookie(res);
+  res.json({ ok: true, data: { message: 'Logged out successfully.' } });
+});
+
+router.get('/me', requireAuth, (req, res) => {
+  res.json({ ok: true, data: { user: req.user.toSafeJSON() } });
+});
+
+module.exports = router;

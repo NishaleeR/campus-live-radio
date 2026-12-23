@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile — Campus Live Radio</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/radio.html"><span class="brand-mark">◉</span><span>Campus Live Radio</span></a>
+      <nav class="nav-links">
+        <a href="/radio.html">Listen</a>
+        <a class="active" href="/profile.html">Profile</a>
+        <a id="admin-nav-link" class="hidden" href="/admin/dashboard.html">RJ Console</a>
+        <button type="button" class="btn btn-sm btn-ghost" data-logout>Logout</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container" style="max-width:640px;">
+    <h1 style="font-size:1.75rem; margin-bottom:20px;">Student Profile</h1>
+    <div class="card">
+      <div id="profile-alert" class="hidden"></div>
+
+      <form id="profile-form" style="margin-bottom:22px;">
+        <div class="field">
+          <label for="profile-name">Full Name</label>
+          <input class="input" id="profile-name" type="text" required minlength="2" maxlength="120" />
+        </div>
+        <button type="submit" class="btn btn-primary">Save Display Name</button>
+      </form>
+
+      <div style="display:grid; gap:12px; border-top:1px solid var(--border-subtle); padding-top:18px;">
+        <div style="display:flex; justify-content:space-between;"><span class="muted">Student ID</span><span id="profile-student-id" class="mono">—</span></div>
+        <div style="display:flex; justify-content:space-between;"><span class="muted">College Email</span><span id="profile-email">—</span></div>
+        <div style="display:flex; justify-content:space-between;"><span class="muted">Role</span><span id="profile-role" class="badge badge-purple">—</span></div>
+        <div style="display:flex; justify-content:space-between;"><span class="muted">Email Status</span><span id="profile-verified" class="badge badge-cyan">—</span></div>
+        <div style="display:flex; justify-content:space-between;"><span class="muted">Joined</span><span id="profile-created">—</span></div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/profile.js"></script>
+</body>
+</html>

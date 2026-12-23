@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Broadcast History — Campus Live Radio</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+  <link rel="stylesheet" href="/css/radio.css" />
+  <link rel="stylesheet" href="/css/admin.css" />
+</head>
+<body>
+  <div class="admin-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/admin/dashboard.html"><span class="brand-mark">◉</span><span>Studio Console</span></a>
+      <nav class="sidebar-nav">
+        <a class="sidebar-link" href="/admin/dashboard.html">Live Broadcast</a>
+        <a class="sidebar-link" href="/admin/library.html">Music Library</a>
+        <a class="sidebar-link" href="/admin/playlist.html">Playlist Queue</a>
+        <a class="sidebar-link active" href="/admin/history.html">Broadcast History</a>
+        <a class="sidebar-link" href="/radio.html">Listener View</a>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="subtle">Signed in as <strong id="admin-name" style="color:var(--text-primary);">RJ</strong></div>
+        <button type="button" class="btn btn-sm btn-ghost" data-logout>Logout</button>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <div class="page-header">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <button id="mobile-menu-btn" type="button" class="btn btn-sm mobile-menu-btn">Menu</button>
+          <div>
+            <h1>Broadcast History</h1>
+            <p class="subtle">Review past shows, durations, peak listeners, tracks played, and announcements.</p>
+          </div>
+        </div>
+      </div>
+
+      <section class="card" style="margin-bottom:20px;">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>RJ</th>
+                <th>Status</th>
+                <th>Started</th>
+                <th>Duration</th>
+                <th>Peak Listeners</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="history-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="history-detail" class="card hidden">
+        <div class="card-title"><span id="detail-title">Broadcast Details</span></div>
+        <p id="detail-meta" class="muted" style="margin-bottom:16px;"></p>
+        <div class="admin-grid">
+          <div>
+            <h3 style="font-size:0.95rem; margin-bottom:10px;">Songs Played</h3>
+            <div id="detail-songs" class="list-stack"></div>
+          </div>
+          <div>
+            <h3 style="font-size:0.95rem; margin-bottom:10px;">Announcements</h3>
+            <div id="detail-announcements" class="list-stack"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/history.js"></script>
+</body>
+</html>

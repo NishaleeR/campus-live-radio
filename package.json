@@ -1,0 +1,38 @@
+{
+  "name": "campus-live-radio",
+  "version": "0.1.0",
+  "description": "One-to-many live campus radio web app using LiveKit SFU, Web Audio API, Express, Socket.IO, and MongoDB.",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "seed:admin": "node server/scripts/seedAdmin.js",
+    "test": "node --test tests/*.test.js",
+    "test:phase1": "node --test tests/phase1.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "livekit-client": "^2.9.1",
+    "livekit-server-sdk": "^2.9.4",
+    "mongoose": "^8.9.5",
+    "multer": "^2.5.0",
+    "music-metadata": "^10.7.0",
+    "nodemailer": "^6.9.16",
+    "socket.io": "^4.8.1",
+    "uuid": "^11.0.5",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.1"
+  }
+}

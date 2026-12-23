@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Registration — Campus Live Radio</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/"><span class="brand-mark">◉</span><span>Campus Live Radio</span></a>
+      <nav class="nav-links">
+        <a href="/login.html">Login</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="auth-shell">
+    <section class="card auth-card">
+      <span class="badge badge-cyan" style="margin-bottom:12px;">Student Access</span>
+      <h1 style="font-size:1.6rem; margin-bottom:6px;">Create your listener account</h1>
+      <p class="muted" style="font-size:0.9rem; margin-bottom:20px;">Use your verified college email (<span class="mono">@tce.edu</span>).</p>
+
+      <div id="reg-alert" class="hidden" role="alert"></div>
+
+      <form id="register-form">
+        <div class="field">
+          <label for="name">Full Name</label>
+          <input class="input" id="name" name="name" type="text" required autocomplete="name" placeholder="Maya Patel" />
+        </div>
+        <div class="field">
+          <label for="studentId">Student ID</label>
+          <input class="input" id="studentId" name="studentId" type="text" required placeholder="STU2026001" />
+        </div>
+        <div class="field">
+          <label for="email">College Email</label>
+          <input class="input" id="email" name="email" type="email" required autocomplete="email" placeholder="maya@tce.edu" />
+        </div>
+        <div class="field">
+          <label for="password">Password (min 8 characters)</label>
+          <input class="input" id="password" name="password" type="password" required minlength="8" autocomplete="new-password" />
+        </div>
+        <div class="field">
+          <label for="confirmPassword">Confirm Password</label>
+          <input class="input" id="confirmPassword" name="confirmPassword" type="password" required minlength="8" autocomplete="new-password" />
+        </div>
+        <button id="reg-submit" type="submit" class="btn btn-primary" style="width:100%;">Register</button>
+      </form>
+
+      <p class="subtle" style="margin-top:16px; text-align:center;">
+        Already registered? <a href="/login.html">Log in here</a>
+      </p>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script>
+    const form = document.getElementById('register-form');
+    const alertBox = document.getElementById('reg-alert');
+    const submitBtn = document.getElementById('reg-submit');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      window.RadioUI.showAlert(alertBox, '');
+      const payload = {
+        name: form.name.value.trim(),
+        studentId: form.studentId.value.trim(),
+        email: form.email.value.trim(),
+        password: form.password.value,
+        confirmPassword: form.confirmPassword.value,
+      };
+      if (payload.password !== payload.confirmPassword) {
+        window.RadioUI.showAlert(alertBox, 'Passwords do not match.');
+        return;
+      }
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Creating account…';
+      try {
+        const data = await window.RadioAPI.post('/api/auth/register', payload);
+        form.reset();
+        window.RadioUI.showAlert(
+          alertBox,
+          data.message || 'Account created! Verify your email link (check server console in dev mode) before logging in.',
+          'success'
+        );
+      } catch (err) {
+        window.RadioUI.showAlert(alertBox, err.message);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Register';
+      }
+    });
+  </script>
+</body>
+</html>

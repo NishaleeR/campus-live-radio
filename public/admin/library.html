@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Music Library — Campus Live Radio</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+  <link rel="stylesheet" href="/css/admin.css" />
+</head>
+<body>
+  <div class="admin-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/admin/dashboard.html"><span class="brand-mark">◉</span><span>Studio Console</span></a>
+      <nav class="sidebar-nav">
+        <a class="sidebar-link" href="/admin/dashboard.html">Live Broadcast</a>
+        <a class="sidebar-link active" href="/admin/library.html">Music Library</a>
+        <a class="sidebar-link" href="/admin/playlist.html">Playlist Queue</a>
+        <a class="sidebar-link" href="/admin/history.html">Broadcast History</a>
+        <a class="sidebar-link" href="/radio.html">Listener View</a>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="subtle">Signed in as <strong id="admin-name" style="color:var(--text-primary);">RJ</strong></div>
+        <button type="button" class="btn btn-sm btn-ghost" data-logout>Logout</button>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <div class="page-header">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <button id="mobile-menu-btn" type="button" class="btn btn-sm mobile-menu-btn">Menu</button>
+          <div>
+            <h1>Music Library</h1>
+            <p class="subtle">Upload audio tracks with automatic duration extraction and file validation.</p>
+          </div>
+        </div>
+      </div>
+
+      <section class="card" style="margin-bottom:20px;">
+        <div class="card-title"><span>Upload New Track</span></div>
+        <div id="upload-alert" class="hidden"></div>
+        <form id="upload-form" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:14px; align-items:end;">
+          <div class="field" style="margin:0;">
+            <label for="title">Song Title</label>
+            <input class="input" id="title" name="title" type="text" required maxlength="160" placeholder="Midnight Drive" />
+          </div>
+          <div class="field" style="margin:0;">
+            <label for="artist">Artist</label>
+            <input class="input" id="artist" name="artist" type="text" required maxlength="160" placeholder="Synth Club" />
+          </div>
+          <div class="field" style="margin:0;">
+            <label for="audio">Audio File (MP3/WAV/OGG/FLAC/M4A)</label>
+            <input class="input" id="audio" name="audio" type="file" accept="audio/*" required />
+          </div>
+          <div class="field" style="margin:0;">
+            <label for="artwork">Album Artwork (optional PNG/JPG/WEBP)</label>
+            <input class="input" id="artwork" name="artwork" type="file" accept="image/png,image/jpeg,image/webp" />
+          </div>
+          <div>
+            <button id="upload-btn" type="submit" class="btn btn-primary" style="width:100%;">Upload Track</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="card-title">
+          <span>Library Tracks</span>
+          <input id="search-input" class="input" type="search" placeholder="Search title or artist…" style="max-width:260px;" />
+        </div>
+        <audio id="preview-audio" controls style="width:100%; margin-bottom:14px; height:36px;"></audio>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Track</th>
+                <th>Duration</th>
+                <th>Size</th>
+                <th>Preview</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="library-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Edit Modal -->
+  <div id="edit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="edit-modal-title" style="font-size:1.2rem;">Edit Track</h2>
+        <button id="close-modal-btn" type="button" class="btn btn-sm btn-ghost">Close</button>
+      </div>
+      <form id="edit-form">
+        <input id="edit-id" type="hidden" />
+        <div class="field">
+          <label for="edit-title">Title</label>
+          <input id="edit-title" class="input" type="text" required maxlength="160" />
+        </div>
+        <div class="field">
+          <label for="edit-artist">Artist</label>
+          <input id="edit-artist" class="input" type="text" required maxlength="160" />
+        </div>
+        <div class="field">
+          <label for="edit-artwork">Replace Artwork (optional)</label>
+          <input id="edit-artwork" class="input" type="file" accept="image/png,image/jpeg,image/webp" />
+        </div>
+        <div class="field">
+          <label for="edit-audio">Replace Audio File (optional)</label>
+          <input id="edit-audio" class="input" type="file" accept="audio/*" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Save Changes</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/library.js"></script>
+</body>
+</html>
