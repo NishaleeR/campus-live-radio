@@ -43,7 +43,13 @@ async function hashPassword(password) {
   return bcrypt.hash(password, BCRYPT_ROUNDS);
 }
 
+function isBcryptHash(value) {
+  return typeof value === 'string' && /^\$2[aby]\$\d{2}\$.{53}$/.test(value);
+}
+
 async function verifyPassword(password, passwordHash) {
+  if (typeof password !== 'string' || !password) return false;
+  if (!isBcryptHash(passwordHash)) return false;
   return bcrypt.compare(password, passwordHash);
 }
 
@@ -106,6 +112,7 @@ module.exports = {
   getSessionSecret,
   getAllowedEmailDomains,
   isAllowedEmailDomain,
+  isBcryptHash,
   hashPassword,
   verifyPassword,
   generateVerificationToken,

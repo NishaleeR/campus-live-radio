@@ -1,10 +1,12 @@
 'use strict';
 
 const express = require('express');
+const mongoose = require('mongoose');
 const { z } = require('zod');
 const User = require('../models/User');
 const { env } = require('../config/env');
 const { AppError } = require('../utils/errors');
+const { logger } = require('../utils/logger');
 const {
   isAllowedEmailDomain,
   getAllowedEmailDomains,
@@ -174,18 +176,41 @@ router.post('/resend-verification', verificationLimiter, validateBody(resendSche
   }
 });
 
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+async function findUserByEmail(normalizedEmail) {
+  const exact = await User.findOne({ email: normalizedEmail }).select('+passwordHash');
+  if (exact) return exact;
+  return User.findOne({
+    email: { $regex: `^${escapeRegex(normalizedEmail)}$`, $options: 'i' },
+  }).select('+passwordHash');
+}
+
 router.post('/login', loginLimiter, validateBody(loginSchema), async (req, res, next) => {
   try {
     const normalizedEmail = req.validatedBody.email.toLowerCase();
-    const user = await User.findOne({ email: normalizedEmail }).select('+passwordHash');
+    const user = await findUserByEmail(normalizedEmail);
 
-    if (!user || user.role !== 'student') {
+    if (!user) {
       return next(new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.'));
     }
 
     const valid = await verifyPassword(req.validatedBody.password, user.passwordHash);
     if (!valid) {
       return next(new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.'));
+    }
+
+    // Password matched an admin account submitted on the Student Login tab
+    if (user.role !== 'student') {
+      return next(
+        new AppError(
+          403,
+          'USE_ADMIN_LOGIN',
+          'This is an admin account. Please sign in using the RJ Admin Login tab.'
+        )
+      );
     }
 
     if (!user.emailVerified) {
@@ -208,17 +233,35 @@ router.post('/login', loginLimiter, validateBody(loginSchema), async (req, res, 
   }
 });
 
+// Admin login intentionally does NOT apply ALLOWED_EMAIL_DOMAINS (admins may use any domain).
 router.post('/admin/login', loginLimiter, validateBody(loginSchema), async (req, res, next) => {
   try {
     const normalizedEmail = req.validatedBody.email.toLowerCase();
-    const user = await User.findOne({ email: normalizedEmail }).select('+passwordHash');
+    const dbName = mongoose.connection?.name || 'unknown';
+    const user = await findUserByEmail(normalizedEmail);
 
-    if (!user || user.role !== 'admin') {
+    if (!user) {
+      logger.warn('Admin login failed: user not found', { email: normalizedEmail, dbName });
+      return next(new AppError(401, 'INVALID_CREDENTIALS', 'Invalid admin email or password.'));
+    }
+
+    if (user.role !== 'admin') {
+      logger.warn('Admin login failed: account is not admin', { email: normalizedEmail, role: user.role, dbName });
+      return next(new AppError(401, 'INVALID_CREDENTIALS', 'Invalid admin email or password.'));
+    }
+
+    if (!user.passwordHash) {
+      logger.warn('Admin login failed: missing passwordHash on admin record', { email: normalizedEmail, dbName });
       return next(new AppError(401, 'INVALID_CREDENTIALS', 'Invalid admin email or password.'));
     }
 
     const valid = await verifyPassword(req.validatedBody.password, user.passwordHash);
     if (!valid) {
+      logger.warn('Admin login failed: password mismatch', {
+        email: normalizedEmail,
+        dbName,
+        inputHasOuterSpace: req.validatedBody.password !== req.validatedBody.password.trim(),
+      });
       return next(new AppError(401, 'INVALID_CREDENTIALS', 'Invalid admin email or password.'));
     }
 

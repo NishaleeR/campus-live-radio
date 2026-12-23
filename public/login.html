@@ -64,22 +64,29 @@
 
     let mode = new URLSearchParams(window.location.search).get('tab') === 'admin' ? 'admin' : 'student';
 
-    function applyMode(nextMode) {
+    const emailInput = document.getElementById('email');
+
+    function applyMode(nextMode, updateUrl = false) {
       mode = nextMode;
       const isAdmin = mode === 'admin';
       tabStudent.classList.toggle('active', !isAdmin);
       tabAdmin.classList.toggle('active', isAdmin);
       heading.textContent = isAdmin ? 'RJ Admin Console' : 'Student Sign In';
       sub.textContent = isAdmin
-        ? 'Admins are seeded via CLI and use this separate studio login.'
+        ? 'Sign in with your RJ admin email & password (any email domain is allowed).'
         : 'Listen to live campus radio with your verified account.';
+      emailInput.placeholder = isAdmin ? 'admin@example.com' : 'you@tce.edu';
       studentLinks.classList.toggle('hidden', isAdmin);
       window.RadioUI.showAlert(alertBox, '');
+      if (updateUrl) {
+        const nextUrl = isAdmin ? '/login.html?tab=admin' : '/login.html';
+        window.history.replaceState(null, '', nextUrl);
+      }
     }
 
-    tabStudent.addEventListener('click', () => applyMode('student'));
-    tabAdmin.addEventListener('click', () => applyMode('admin'));
-    applyMode(mode);
+    tabStudent.addEventListener('click', () => applyMode('student', true));
+    tabAdmin.addEventListener('click', () => applyMode('admin', true));
+    applyMode(mode, false);
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -94,7 +101,12 @@
         });
         window.location.href = mode === 'admin' ? '/admin/dashboard.html' : '/radio.html';
       } catch (err) {
-        window.RadioUI.showAlert(alertBox, err.message);
+        if (err.code === 'USE_ADMIN_LOGIN') {
+          applyMode('admin', true);
+          window.RadioUI.showAlert(alertBox, err.message, 'warn');
+        } else {
+          window.RadioUI.showAlert(alertBox, err.message);
+        }
       } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Sign In';

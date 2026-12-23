@@ -211,13 +211,23 @@ describe('Phases 3–5 Integration: Auth, DB, GridFS, Playlist, Broadcast & Sock
     student2Cookie = getCookieFromResponse(login2);
   });
 
-  it('enforces separate admin login and rejects admin login on student endpoint', async () => {
+  it('enforces separate admin login (any email domain), returns USE_ADMIN_LOGIN on student tab with correct password, repairs bad hashes', async () => {
+    // Wrong password on student endpoint stays 401 (no account enumeration)
+    const wrongPassStudentTab = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'rj@yourcollege.edu', password: 'WrongPassword!' }),
+    });
+    assert.equal(wrongPassStudentTab.status, 401);
+
+    // Correct password on student endpoint tells admin to switch tabs (403 USE_ADMIN_LOGIN)
     const wrongEndpoint = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: 'rj@yourcollege.edu', password: 'AdminPass123!' }),
     });
-    assert.equal(wrongEndpoint.status, 401);
+    assert.equal(wrongEndpoint.status, 403);
+    assert.equal((await wrongEndpoint.json()).error.code, 'USE_ADMIN_LOGIN');
 
     const stuOnAdmin = await fetch(`${baseUrl}/api/auth/admin/login`, {
       method: 'POST',
@@ -234,6 +244,38 @@ describe('Phases 3–5 Integration: Auth, DB, GridFS, Playlist, Broadcast & Sock
     assert.equal(adminLogin.status, 200);
     adminCookie = getCookieFromResponse(adminLogin);
     assert.ok(adminCookie);
+
+    // Non-college admin email (e.g. gmail.com) with trailing newline in env var still seeds & logs in
+    const extRes = await ensureAdminFromEnv({
+      name: 'External Admin',
+      email: 'BossAdmin@gmail.com\r\n',
+      password: 'ExtAdminPass1!\r\n',
+    });
+    assert.equal(extRes.action, 'created');
+
+    // Simulate manually inserted mixed-case email + corrupted non-bcrypt passwordHash in DB
+    await User.collection.updateOne(
+      { email: 'bossadmin@gmail.com' },
+      { $set: { email: 'BossAdmin@Gmail.com', passwordHash: 'not-a-bcrypt-hash' } }
+    );
+    const { verifyPassword } = require('../server/services/authService');
+    assert.equal(await verifyPassword('ExtAdminPass1!', 'not-a-bcrypt-hash'), false);
+    assert.equal(await verifyPassword('ExtAdminPass1!', null), false);
+
+    // ensureAdminFromEnv repairs both mixed-case email and corrupted hash cleanly
+    const repairRes = await ensureAdminFromEnv({
+      name: 'External Admin',
+      email: 'bossadmin@gmail.com',
+      password: 'ExtAdminPass1!',
+    });
+    assert.equal(repairRes.action, 'updated');
+
+    const extLogin = await fetch(`${baseUrl}/api/auth/admin/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'BOSSADMIN@GMAIL.COM', password: 'ExtAdminPass1!' }),
+    });
+    assert.equal(extLogin.status, 200);
   });
 
   it('blocks students from calling admin API endpoints and rejects fake audio uploads', async () => {
