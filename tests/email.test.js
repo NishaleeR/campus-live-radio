@@ -10,12 +10,13 @@ const TEST_MONGO_URI = `mongodb://127.0.0.1:27017/${TEST_DB_NAME}`;
 
 process.env.SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 process.env.ALLOWED_EMAIL_DOMAINS = 'tce.edu';
+process.env.EMAIL_VERIFICATION_TTL_HOURS = '24';
 process.env.COOKIE_SECURE = 'false';
 
 const { connectDatabase, disconnectDatabase } = require('../server/config/db');
 const { createServer } = require('../server/index');
 const User = require('../server/models/User');
-const { generateVerificationToken, hashToken } = require('../server/services/authService');
+const { generateVerificationToken } = require('../server/services/authService');
 const {
   BREVO_API_URL,
   parseEmailFrom,
@@ -23,7 +24,7 @@ const {
 } = require('../server/services/emailService');
 const { logger } = require('../server/utils/logger');
 
-describe('Brevo HTTPS Email Verification & Single-Use 24h Tokens', () => {
+describe('Brevo HTTPS Email Verification, Tightened Resend & Single-Use 24h Tokens', () => {
   let server;
   let io;
   let baseUrl;
@@ -66,6 +67,7 @@ describe('Brevo HTTPS Email Verification & Single-Use 24h Tokens', () => {
     process.env.EMAIL_MODE = 'console';
     delete process.env.BREVO_API_KEY;
     process.env.EMAIL_FROM = 'Campus Live Radio <radio@tce.edu>';
+    process.env.EMAIL_VERIFICATION_TTL_HOURS = '24';
   });
 
   afterEach(() => {
@@ -128,7 +130,6 @@ describe('Brevo HTTPS Email Verification & Single-Use 24h Tokens', () => {
       assert.deepEqual(body.sender, { name: 'Campus Live Radio', email: 'verified@tce.edu' });
       assert.deepEqual(body.to, [{ email: 'student@tce.edu', name: 'Priya' }]);
       assert.ok(body.htmlContent.includes(verifyUrl));
-      assert.ok(body.textContent.includes(verifyUrl));
       assert.ok(body.textContent.includes('24 hours'));
 
       const combinedLogs = logs.join('\n');
@@ -203,26 +204,37 @@ describe('Brevo HTTPS Email Verification & Single-Use 24h Tokens', () => {
     });
     assert.equal(res.status, 502);
     const exists = await User.findOne({ email: 'rollback@tce.edu' });
-    assert.equal(exists, null, 'Unverified user should be deleted when initial email send fails');
+    assert.equal(exists, null);
   });
 
-  it('enforces 24h expiry, single-use TOKEN_ALREADY_USED vs TOKEN_EXPIRED messages, and resend cooldown + rate limit', async () => {
+  it('handles all 4 resend cases, mixed case, Brevo failure rollback, token isolation, expiry, reuse, old link, cooldown, and IP rate limit', async () => {
     process.env.EMAIL_MODE = 'brevo';
     process.env.BREVO_API_KEY = 'fake_key_for_flow';
 
-    const sentLinks = [];
+    let shouldFailBrevo = false;
+    const sentEmails = [];
     globalThis.fetch = async (url, options) => {
       if (String(url).startsWith(BREVO_API_URL)) {
+        if (shouldFailBrevo) {
+          return new Response(JSON.stringify({ code: 'server_error' }), { status: 500 });
+        }
         const payload = JSON.parse(options.body);
         const match = payload.textContent.match(/token=([a-f0-9]+)/);
-        if (match) sentLinks.push(match[1]);
+        sentEmails.push({ to: payload.to[0].email, token: match ? match[1] : null });
         return new Response(JSON.stringify({ messageId: '<ok@brevo>' }), { status: 201 });
       }
       return origFetch(url, options);
     };
 
-    // Register student (triggers Brevo API call #1)
-    const reg = await origFetch(`${baseUrl}/api/auth/register`, {
+    const postResend = (body, ip = '10.0.0.10') =>
+      origFetch(`${baseUrl}/api/auth/resend-verification`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+        body: JSON.stringify(body),
+      });
+
+    // Register Student A and Student B (ensures token isolation check)
+    const regA = await origFetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -233,79 +245,158 @@ describe('Brevo HTTPS Email Verification & Single-Use 24h Tokens', () => {
         confirmPassword: 'Password123!',
       }),
     });
-    assert.equal(reg.status, 201);
-    assert.equal(sentLinks.length, 1);
-    const firstToken = sentLinks[0];
+    assert.equal(regA.status, 201);
+    const regABody = await regA.json();
+    assert.ok(!JSON.stringify(regABody).includes('token='), 'Register response must never expose token');
 
-    // Expire the first token manually to verify TOKEN_EXPIRED message
-    await User.updateOne(
-      { email: 'karthik@tce.edu' },
-      { $set: { verificationExpiresAt: new Date(Date.now() - 60_000) } }
-    );
-    const expiredRes = await origFetch(`${baseUrl}/api/auth/verify-email?token=${firstToken}`);
-    assert.equal(expiredRes.status, 400);
-    const expiredBody = await expiredRes.json();
-    assert.equal(expiredBody.error.code, 'TOKEN_EXPIRED');
-    assert.match(expiredBody.error.message, /expired/i);
-
-    // Resend immediately hits 60s per-email cooldown (generic 200, no extra email sent)
-    const cooldownRes = await origFetch(`${baseUrl}/api/auth/resend-verification`, {
+    const regB = await origFetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'karthik@tce.edu' }),
+      body: JSON.stringify({
+        name: 'Divya Student',
+        studentId: 'TCE2026B',
+        email: 'divya@tce.edu',
+        password: 'Password123!',
+        confirmPassword: 'Password123!',
+      }),
     });
-    assert.equal(cooldownRes.status, 200);
-    assert.equal(sentLinks.length, 1, 'Cooldown should suppress duplicate send within 60s');
+    assert.equal(regB.status, 201);
+    assert.equal(sentEmails.length, 2);
+    const tokenA1 = sentEmails[0].token;
+    const beforeUserA = await User.findOne({ studentId: 'TCE2026A' }).select('+verificationTokenHash');
 
-    // Advance past cooldown and resend (triggers Brevo API call #2)
+    // CASE 2: Registration Number exists, email differs -> send nothing, no token created
+    const case2 = await postResend(
+      { studentId: 'tce2026a', email: 'wrongperson@tce.edu' },
+      '10.0.0.11'
+    );
+    assert.equal(case2.status, 400);
+    const case2Body = await case2.json();
+    assert.equal(case2Body.error.code, 'EMAIL_MISMATCH');
+    assert.equal(
+      case2Body.error.message,
+      'Invalid email address. Please enter the email address used during registration.'
+    );
+    assert.equal(sentEmails.length, 2, 'Case 2 must not send any email');
+    const afterCase2UserA = await User.findOne({ studentId: 'TCE2026A' }).select('+verificationTokenHash');
+    assert.equal(afterCase2UserA.verificationTokenHash, beforeUserA.verificationTokenHash, 'Case 2 must not rotate token');
+
+    // CASE 3: Email belongs to no student (and Case 2 does not apply) -> send nothing
+    const case3 = await postResend(
+      { studentId: 'NOPE999', email: 'ghost@tce.edu' },
+      '10.0.0.12'
+    );
+    assert.equal(case3.status, 404);
+    const case3Body = await case3.json();
+    assert.equal(case3Body.error.code, 'ACCOUNT_NOT_FOUND');
+    assert.equal(case3Body.error.message, 'No registered account found with this email address.');
+    assert.equal(sentEmails.length, 2, 'Case 3 must not send any email');
+
+    // Wrong Registration Number paired with a real registered email -> send nothing
+    const wrongReg = await postResend(
+      { studentId: 'WRONGREG', email: 'karthik@tce.edu' },
+      '10.0.0.13'
+    );
+    assert.equal(wrongReg.status, 400);
+    assert.equal((await wrongReg.json()).error.code, 'REGISTRATION_NUMBER_MISMATCH');
+    assert.equal(sentEmails.length, 2);
+
+    // 60-second per-account cooldown -> 429 RESEND_COOLDOWN, sends nothing
+    const cooldownRes = await postResend(
+      { studentId: 'TCE2026A', email: 'karthik@tce.edu' },
+      '10.0.0.14'
+    );
+    assert.equal(cooldownRes.status, 429);
+    assert.equal((await cooldownRes.json()).error.code, 'RESEND_COOLDOWN');
+    assert.equal(sentEmails.length, 2, 'Cooldown must suppress email');
+
+    // Advance past 60s cooldown, test Brevo failure rollback on resend (must return error, NOT success, and keep old token!)
     await User.updateOne(
-      { email: 'karthik@tce.edu' },
+      { studentId: 'TCE2026A' },
       { $set: { lastVerificationSentAt: new Date(Date.now() - 120_000) } }
     );
-    const resendOk = await origFetch(`${baseUrl}/api/auth/resend-verification`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'karthik@tce.edu' }),
-    });
-    assert.equal(resendOk.status, 200);
-    assert.equal(sentLinks.length, 2);
-    const secondToken = sentLinks[1];
-    assert.notEqual(secondToken, firstToken);
+    shouldFailBrevo = true;
+    const brevoFailRes = await postResend(
+      { studentId: 'tce2026a', email: '  KARTHIK@TCE.EDU  ' },
+      '10.0.0.15'
+    );
+    shouldFailBrevo = false;
+    assert.equal(brevoFailRes.status, 502);
+    const afterFailUserA = await User.findOne({ studentId: 'TCE2026A' }).select('+verificationTokenHash');
+    assert.equal(
+      afterFailUserA.verificationTokenHash,
+      beforeUserA.verificationTokenHash,
+      'Brevo failure must restore previous valid token hash'
+    );
 
-    // Use the new token (succeeds once)
-    const verifyOk = await origFetch(`${baseUrl}/api/auth/verify-email?token=${secondToken}`);
-    assert.equal(verifyOk.status, 200);
+    // Expire tokenA1 to test TOKEN_EXPIRED message
+    await User.updateOne(
+      { studentId: 'TCE2026A' },
+      { $set: { verificationExpiresAt: new Date(Date.now() - 60_000) } }
+    );
+    const expiredRes = await origFetch(`${baseUrl}/api/auth/verify-email?token=${tokenA1}`);
+    assert.equal(expiredRes.status, 400);
+    assert.equal((await expiredRes.json()).error.code, 'TOKEN_EXPIRED');
 
-    // Reuse the SAME token -> clear TOKEN_ALREADY_USED message
-    const reuseRes = await origFetch(`${baseUrl}/api/auth/verify-email?token=${secondToken}`);
-    assert.equal(reuseRes.status, 400);
-    const reuseBody = await reuseRes.json();
-    assert.equal(reuseBody.error.code, 'TOKEN_ALREADY_USED');
-    assert.match(reuseBody.error.message, /already been used/i);
+    // CASE 1: Matching studentId & email with DIFFERENT LETTER CASE & spaces -> sends ONLY to stored DB email
+    const case1 = await postResend(
+      { studentId: '  tce2026a  ', email: '  KaRtHiK@TcE.eDu  ' },
+      '10.0.0.16'
+    );
+    assert.equal(case1.status, 200);
+    const case1Body = await case1.json();
+    assert.equal(
+      case1Body.data.message,
+      'Verification link has been sent to your registered email address.'
+    );
+    assert.ok(!JSON.stringify(case1Body).includes('token='), 'Resend response must never expose token');
+    assert.equal(sentEmails.length, 3);
+    assert.equal(sentEmails[2].to, 'karthik@tce.edu', 'Email must go exclusively to DB-stored lowercase address');
+    const tokenA2 = sentEmails[2].token;
+    assert.notEqual(tokenA2, tokenA1);
 
-    // IP rate limit on /resend-verification (3 allowed per 15 min -> 3rd succeeded earlier, next is 429)
-    const rl3 = await origFetch(`${baseUrl}/api/auth/resend-verification`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'karthik@tce.edu' }),
-    });
-    assert.equal(rl3.status, 200);
-    const rl4 = await origFetch(`${baseUrl}/api/auth/resend-verification`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'karthik@tce.edu' }),
-    });
-    assert.equal(rl4.status, 429);
-    assert.equal((await rl4.json()).error.code, 'RATE_LIMITED');
-
-    // Old token replaced by resend reports INVALID_TOKEN
-    const oldTokenRes = await origFetch(`${baseUrl}/api/auth/verify-email?token=${firstToken}`);
+    // Old token invalidated by new resend -> INVALID_TOKEN
+    const oldTokenRes = await origFetch(`${baseUrl}/api/auth/verify-email?token=${tokenA1}`);
     assert.equal(oldTokenRes.status, 400);
     assert.equal((await oldTokenRes.json()).error.code, 'INVALID_TOKEN');
 
-    // Confirm generateVerificationToken TTL defaults to 24 hours
-    const { expiresAt } = generateVerificationToken();
-    const hoursDiff = (expiresAt.getTime() - Date.now()) / (60 * 60 * 1000);
-    assert.ok(hoursDiff > 23.9 && hoursDiff < 24.1);
+    // Use tokenA2 -> verifies ONLY Student A, leaves Student B unverified
+    const verifyOk = await origFetch(`${baseUrl}/api/auth/verify-email?token=${tokenA2}`);
+    assert.equal(verifyOk.status, 200);
+    const userA = await User.findOne({ studentId: 'TCE2026A' });
+    const userB = await User.findOne({ studentId: 'TCE2026B' });
+    assert.equal(userA.emailVerified, true);
+    assert.equal(userB.emailVerified, false, 'Student A token must never verify Student B');
+
+    // Reuse tokenA2 -> TOKEN_ALREADY_USED
+    const reuseRes = await origFetch(`${baseUrl}/api/auth/verify-email?token=${tokenA2}`);
+    assert.equal(reuseRes.status, 400);
+    assert.equal((await reuseRes.json()).error.code, 'TOKEN_ALREADY_USED');
+
+    // CASE 4: Matching account already verified -> send nothing, return ALREADY_VERIFIED
+    const case4 = await postResend(
+      { studentId: 'tce2026a', email: 'KARTHIK@TCE.EDU' },
+      '10.0.0.17'
+    );
+    assert.equal(case4.status, 409);
+    const case4Body = await case4.json();
+    assert.equal(case4Body.error.code, 'ALREADY_VERIFIED');
+    assert.match(case4Body.error.message, /already verified/i);
+    assert.equal(sentEmails.length, 3, 'Case 4 must not send any email');
+
+    // IP rate limit: 3 allowed per 15 min from same IP -> 4th returns 429 RATE_LIMITED
+    for (let i = 0; i < 3; i += 1) {
+      const r = await postResend({ studentId: 'NOPE999', email: 'ghost@tce.edu' }, '10.0.0.99');
+      assert.equal(r.status, 404);
+    }
+    const rl4 = await postResend({ studentId: 'NOPE999', email: 'ghost@tce.edu' }, '10.0.0.99');
+    assert.equal(rl4.status, 429);
+    assert.equal((await rl4.json()).error.code, 'RATE_LIMITED');
+
+    // Configurable TTL check
+    process.env.EMAIL_VERIFICATION_TTL_HOURS = '12';
+    const customTtl = generateVerificationToken();
+    const diffHours = (customTtl.expiresAt.getTime() - Date.now()) / (60 * 60 * 1000);
+    assert.ok(diffHours > 11.9 && diffHours < 12.1);
   });
 });

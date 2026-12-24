@@ -74,7 +74,19 @@ const loginSchema = z.object({
 });
 
 const resendSchema = z.object({
-  email: z.string().trim().email('Enter a valid email address.'),
+  studentId: z
+    .string()
+    .trim()
+    .min(1, 'Registration Number is required.')
+    .min(3, 'Registration Number must be at least 3 characters.')
+    .max(64, 'Registration Number must be 64 characters or fewer.')
+    .regex(/^[A-Za-z0-9._-]+$/, 'Registration Number can only contain letters, numbers, dots, underscores, or hyphens.'),
+  email: z
+    .string()
+    .trim()
+    .min(1, 'Registered Email Address is required.')
+    .email('Enter a valid email address.')
+    .max(180, 'Registered Email Address must be 180 characters or fewer.'),
 });
 
 router.post('/register', registerLimiter, validateBody(registerSchema), async (req, res, next) => {
@@ -242,37 +254,134 @@ router.get('/verify-email', verificationLimiter, async (req, res, next) => {
 
 const RESEND_COOLDOWN_MS = 60 * 1000;
 
+async function findStudentByStudentId(normalizedStudentId) {
+  const exact = await User.findOne({ studentId: normalizedStudentId, role: 'student' }).select(
+    '+verificationTokenHash +verificationExpiresAt +lastVerificationSentAt'
+  );
+  if (exact) return exact;
+  return User.findOne({
+    studentId: { $regex: `^${escapeRegex(normalizedStudentId)}$`, $options: 'i' },
+    role: 'student',
+  }).select('+verificationTokenHash +verificationExpiresAt +lastVerificationSentAt');
+}
+
+async function findStudentByEmail(normalizedEmail) {
+  const exact = await User.findOne({ email: normalizedEmail, role: 'student' }).select(
+    '+verificationTokenHash +verificationExpiresAt +lastVerificationSentAt'
+  );
+  if (exact) return exact;
+  return User.findOne({
+    email: { $regex: `^${escapeRegex(normalizedEmail)}$`, $options: 'i' },
+    role: 'student',
+  }).select('+verificationTokenHash +verificationExpiresAt +lastVerificationSentAt');
+}
+
 router.post(
   '/resend-verification',
   resendVerificationLimiter,
   validateBody(resendSchema),
   async (req, res, next) => {
     try {
-      const normalizedEmail = req.validatedBody.email.toLowerCase();
-      const user = await User.findOne({ email: normalizedEmail, role: 'student' }).select(
-        '+lastVerificationSentAt'
-      );
+      const normalizedStudentId = req.validatedBody.studentId.trim().toUpperCase();
+      const normalizedEmail = req.validatedBody.email.trim().toLowerCase();
 
-      if (user && !user.emailVerified) {
-        const lastSentMs = user.lastVerificationSentAt ? user.lastVerificationSentAt.getTime() : 0;
-        if (Date.now() - lastSentMs >= RESEND_COOLDOWN_MS) {
-          const { rawToken, tokenHash, expiresAt } = generateVerificationToken();
-          user.verificationTokenHash = tokenHash;
-          user.verificationExpiresAt = expiresAt;
-          user.lastVerificationSentAt = new Date();
-          await user.save();
+      const userByStudentId = await findStudentByStudentId(normalizedStudentId);
 
-          const baseUrl = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || env.appUrl;
-          const verifyUrl = `${baseUrl.replace(/\/$/, '')}/verify-email.html?token=${rawToken}`;
-          await sendVerificationEmail({ to: user.email, name: user.name, verifyUrl });
-        }
+      // Case 2: Registration Number exists, but email differs -> send nothing
+      if (userByStudentId && userByStudentId.email.trim().toLowerCase() !== normalizedEmail) {
+        return next(
+          new AppError(
+            400,
+            'EMAIL_MISMATCH',
+            'Invalid email address. Please enter the email address used during registration.'
+          )
+        );
       }
 
-      // Generic message prevents account enumeration
+      if (!userByStudentId) {
+        const userByEmail = await findStudentByEmail(normalizedEmail);
+        // Case 3: Email belongs to no student (and Case 2 does not apply) -> send nothing
+        if (!userByEmail) {
+          return next(
+            new AppError(
+              404,
+              'ACCOUNT_NOT_FOUND',
+              'No registered account found with this email address.'
+            )
+          );
+        }
+        // Email belongs to a student, but Registration Number does not match -> send nothing
+        return next(
+          new AppError(
+            400,
+            'REGISTRATION_NUMBER_MISMATCH',
+            'Invalid Registration Number. Please enter the Registration Number used during registration.'
+          )
+        );
+      }
+
+      // Case 4: Matching account is already verified -> send nothing and offer login
+      if (userByStudentId.emailVerified) {
+        return next(
+          new AppError(
+            409,
+            'ALREADY_VERIFIED',
+            'Your email is already verified. Please log in to your account.'
+          )
+        );
+      }
+
+      // Enforce per-account 60-second cooldown before creating a new token
+      const lastSentMs = userByStudentId.lastVerificationSentAt
+        ? userByStudentId.lastVerificationSentAt.getTime()
+        : 0;
+      const elapsedMs = Date.now() - lastSentMs;
+      if (lastSentMs > 0 && elapsedMs < RESEND_COOLDOWN_MS) {
+        const waitSec = Math.max(1, Math.ceil((RESEND_COOLDOWN_MS - elapsedMs) / 1000));
+        return next(
+          new AppError(
+            429,
+            'RESEND_COOLDOWN',
+            `Please wait ${waitSec} seconds before requesting another verification link.`
+          )
+        );
+      }
+
+      // Save previous token metadata so a Brevo failure restores prior state cleanly
+      const prevTokenHash = userByStudentId.verificationTokenHash;
+      const prevExpiresAt = userByStudentId.verificationExpiresAt;
+      const prevSentAt = userByStudentId.lastVerificationSentAt;
+
+      // Create token ONLY after all validation & cooldown checks pass
+      const { rawToken, tokenHash, expiresAt } = generateVerificationToken();
+      userByStudentId.verificationTokenHash = tokenHash;
+      userByStudentId.verificationExpiresAt = expiresAt;
+      userByStudentId.lastVerificationSentAt = new Date();
+      await userByStudentId.save();
+
+      const baseUrl = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || env.appUrl;
+      const verifyUrl = `${baseUrl.replace(/\/$/, '')}/verify-email.html?token=${rawToken}`;
+
+      try {
+        // Send EXCLUSIVELY to the email stored in MongoDB, never directly from req.body
+        await sendVerificationEmail({
+          to: userByStudentId.email,
+          name: userByStudentId.name,
+          verifyUrl,
+        });
+      } catch (emailErr) {
+        userByStudentId.verificationTokenHash = prevTokenHash;
+        userByStudentId.verificationExpiresAt = prevExpiresAt;
+        userByStudentId.lastVerificationSentAt = prevSentAt;
+        await userByStudentId.save().catch(() => {});
+        return next(emailErr);
+      }
+
+      // Case 1: Sent successfully (never return any token or link in response)
       return res.json({
         ok: true,
         data: {
-          message: 'If that unverified student account exists, a new verification link has been sent (valid for 24 hours).',
+          message: 'Verification link has been sent to your registered email address.',
         },
       });
     } catch (err) {

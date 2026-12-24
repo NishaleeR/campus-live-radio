@@ -54,9 +54,14 @@ async function verifyPassword(password, passwordHash) {
 }
 
 function generateVerificationToken() {
+  const parsedTtl = Number.parseFloat(process.env.EMAIL_VERIFICATION_TTL_HOURS);
+  const ttlHours =
+    Number.isFinite(parsedTtl) && parsedTtl > 0
+      ? parsedTtl
+      : env.emailVerificationTtlHours || 24;
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashToken(rawToken);
-  const expiresAt = new Date(Date.now() + env.emailVerificationTtlHours * 60 * 60 * 1000);
+  const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000);
   return { rawToken, tokenHash, expiresAt };
 }
 

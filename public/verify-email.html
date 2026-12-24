@@ -27,10 +27,16 @@
 
       <hr style="border:0; border-top:1px solid var(--border-subtle); margin:20px 0;" />
       <p class="muted" style="font-size:0.88rem; margin-bottom:12px;">Need a fresh verification link? Links expire after 24 hours and can only be used once.</p>
-      <form id="resend-form">
+      <form id="resend-form" novalidate>
         <div class="field">
-          <label for="resend-email">College Email</label>
-          <input class="input" id="resend-email" type="email" required placeholder="you@tce.edu" />
+          <label for="resend-student-id">Registration Number</label>
+          <input class="input" id="resend-student-id" name="studentId" type="text" required placeholder="REG2026001" />
+          <div class="field-error hidden" id="resend-student-id-error" role="alert"></div>
+        </div>
+        <div class="field">
+          <label for="resend-email">Registered Email Address</label>
+          <input class="input" id="resend-email" name="email" type="email" required autocomplete="email" placeholder="Registered Email Address" />
+          <div class="field-error hidden" id="resend-email-error" role="alert"></div>
         </div>
         <button id="resend-btn" type="submit" class="btn" style="width:100%;">Resend Verification Link</button>
       </form>
@@ -42,9 +48,38 @@
   <script>
     const alertBox = document.getElementById('verify-alert');
     const actions = document.getElementById('verify-actions');
-    const resendInput = document.getElementById('resend-email');
+    const resendStudentIdInput = document.getElementById('resend-student-id');
+    const resendEmailInput = document.getElementById('resend-email');
     const resendBtn = document.getElementById('resend-btn');
     const token = new URLSearchParams(window.location.search).get('token');
+
+    function setFieldError(inputEl, errId, message) {
+      const errEl = document.getElementById(errId);
+      if (!errEl) return;
+      if (message) {
+        errEl.textContent = message;
+        errEl.classList.remove('hidden');
+        inputEl.classList.add('is-invalid');
+        inputEl.setAttribute('aria-invalid', 'true');
+      } else {
+        errEl.textContent = '';
+        errEl.classList.add('hidden');
+        inputEl.classList.remove('is-invalid');
+        inputEl.removeAttribute('aria-invalid');
+      }
+    }
+
+    function clearFieldErrors() {
+      setFieldError(resendStudentIdInput, 'resend-student-id-error', '');
+      setFieldError(resendEmailInput, 'resend-email-error', '');
+    }
+
+    resendStudentIdInput.addEventListener('input', () =>
+      setFieldError(resendStudentIdInput, 'resend-student-id-error', '')
+    );
+    resendEmailInput.addEventListener('input', () =>
+      setFieldError(resendEmailInput, 'resend-email-error', '')
+    );
 
     if (token) {
       window.RadioAPI.get(`/api/auth/verify-email?token=${encodeURIComponent(token)}`)
@@ -58,21 +93,63 @@
             actions.classList.remove('hidden');
           } else {
             window.RadioUI.showAlert(alertBox, err.message, 'error');
-            resendInput.focus();
+            resendStudentIdInput.focus();
           }
         });
     }
 
     document.getElementById('resend-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const email = resendInput.value.trim();
+      window.RadioUI.showAlert(alertBox, '');
+      clearFieldErrors();
+      actions.classList.add('hidden');
+
+      const studentId = resendStudentIdInput.value.trim();
+      const email = resendEmailInput.value.trim();
+      let hasError = false;
+
+      if (!studentId) {
+        setFieldError(resendStudentIdInput, 'resend-student-id-error', 'Registration Number is required.');
+        hasError = true;
+      } else if (studentId.length < 3) {
+        setFieldError(resendStudentIdInput, 'resend-student-id-error', 'Registration Number must be at least 3 characters.');
+        hasError = true;
+      }
+
+      if (!email) {
+        setFieldError(resendEmailInput, 'resend-email-error', 'Registered Email Address is required.');
+        hasError = true;
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        setFieldError(resendEmailInput, 'resend-email-error', 'Enter a valid email address.');
+        hasError = true;
+      }
+
+      if (hasError) return;
+
       resendBtn.disabled = true;
       resendBtn.textContent = 'Sending…';
       try {
-        const data = await window.RadioAPI.post('/api/auth/resend-verification', { email });
+        const data = await window.RadioAPI.post('/api/auth/resend-verification', { studentId, email });
         window.RadioUI.showAlert(alertBox, data.message, 'success');
       } catch (err) {
-        window.RadioUI.showAlert(alertBox, err.message, 'error');
+        if (err.code === 'ALREADY_VERIFIED') {
+          window.RadioUI.showAlert(alertBox, err.message, 'warn');
+          actions.classList.remove('hidden');
+        } else if (err.code === 'EMAIL_MISMATCH') {
+          setFieldError(resendEmailInput, 'resend-email-error', err.message);
+          window.RadioUI.showAlert(alertBox, err.message, 'error');
+        } else if (err.code === 'REGISTRATION_NUMBER_MISMATCH') {
+          setFieldError(resendStudentIdInput, 'resend-student-id-error', err.message);
+          window.RadioUI.showAlert(alertBox, err.message, 'error');
+        } else if (Array.isArray(err.details) && err.details.length > 0) {
+          for (const d of err.details) {
+            if (d.field === 'studentId') setFieldError(resendStudentIdInput, 'resend-student-id-error', d.message);
+            if (d.field === 'email') setFieldError(resendEmailInput, 'resend-email-error', d.message);
+          }
+          window.RadioUI.showAlert(alertBox, err.message, 'error');
+        } else {
+          window.RadioUI.showAlert(alertBox, err.message, 'error');
+        }
       } finally {
         resendBtn.disabled = false;
         resendBtn.textContent = 'Resend Verification Link';
