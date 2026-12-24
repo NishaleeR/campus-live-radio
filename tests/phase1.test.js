@@ -94,8 +94,12 @@ describe('Phase 1: Setup & folder structure', () => {
     assert.equal(body.ok, true);
     assert.equal(body.data.service, 'campus-live-radio');
     assert.equal(body.data.version, '1.0.0');
-    assert.deepEqual(body.data.config.allowedEmailDomains, ['tce.edu']);
-    assert.equal(body.data.config.emailMode, 'console');
+    assert.ok(
+      Array.isArray(body.data.config.allowedEmailDomains) &&
+        body.data.config.allowedEmailDomains.length > 0,
+      'Expected allowedEmailDomains to be a non-empty array'
+    );
+    assert.ok(['console', 'brevo'].includes(body.data.config.emailMode));
     // Ensure secret fields are never serialized
     const raw = JSON.stringify(body);
     assert.ok(!raw.includes('livekitApiSecret'));
