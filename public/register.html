@@ -27,26 +27,38 @@
 
       <div id="reg-alert" class="hidden" role="alert"></div>
 
-      <form id="register-form">
+      <form id="register-form" novalidate>
         <div class="field">
           <label for="name">Full Name</label>
           <input class="input" id="name" name="name" type="text" required autocomplete="name" placeholder="Maya Patel" />
+          <div class="field-error hidden" id="name-error" role="alert"></div>
         </div>
         <div class="field">
-          <label for="studentId">Student ID</label>
-          <input class="input" id="studentId" name="studentId" type="text" required placeholder="STU2026001" />
+          <label for="studentId">Registration Number</label>
+          <input class="input" id="studentId" name="studentId" type="text" required placeholder="REG2026001" />
+          <div class="field-error hidden" id="studentId-error" role="alert"></div>
         </div>
         <div class="field">
           <label for="email">College Email</label>
           <input class="input" id="email" name="email" type="email" required autocomplete="email" placeholder="maya@tce.edu" />
+          <div class="field-error hidden" id="email-error" role="alert"></div>
         </div>
         <div class="field">
-          <label for="password">Password (min 8 characters)</label>
-          <input class="input" id="password" name="password" type="password" required minlength="8" autocomplete="new-password" />
+          <label for="password">Password</label>
+          <input class="input" id="password" name="password" type="password" required minlength="8" autocomplete="new-password" aria-describedby="password-rules" />
+          <ul class="password-rules" id="password-rules" aria-live="polite">
+            <li data-rule="length"><span class="rule-icon">○</span><span>At least 8 characters</span></li>
+            <li data-rule="upper"><span class="rule-icon">○</span><span>One uppercase letter (A–Z)</span></li>
+            <li data-rule="lower"><span class="rule-icon">○</span><span>One lowercase letter (a–z)</span></li>
+            <li data-rule="number"><span class="rule-icon">○</span><span>One number (0–9)</span></li>
+            <li data-rule="special"><span class="rule-icon">○</span><span>One special character (!@#$%^&amp;*, etc.)</span></li>
+          </ul>
+          <div class="field-error hidden" id="password-error" role="alert"></div>
         </div>
         <div class="field">
           <label for="confirmPassword">Confirm Password</label>
           <input class="input" id="confirmPassword" name="confirmPassword" type="password" required minlength="8" autocomplete="new-password" />
+          <div class="field-error hidden" id="confirmPassword-error" role="alert"></div>
         </div>
         <button id="reg-submit" type="submit" class="btn btn-primary" style="width:100%;">Register</button>
       </form>
@@ -60,13 +72,149 @@
   <script src="/js/api.js"></script>
   <script src="/js/ui.js"></script>
   <script>
+    window.RadioUI.initPasswordToggles();
+
     const form = document.getElementById('register-form');
     const alertBox = document.getElementById('reg-alert');
     const submitBtn = document.getElementById('reg-submit');
+    const rulesList = document.getElementById('password-rules');
+    const fieldNames = ['name', 'studentId', 'email', 'password', 'confirmPassword'];
+
+    const PASSWORD_CHECKS = {
+      length: (v) => v.length >= 8,
+      upper: (v) => /[A-Z]/.test(v),
+      lower: (v) => /[a-z]/.test(v),
+      number: (v) => /[0-9]/.test(v),
+      special: (v) => /[^A-Za-z0-9]/.test(v),
+    };
+
+    function setFieldError(fieldName, message) {
+      const input = document.getElementById(fieldName);
+      const errEl = document.getElementById(`${fieldName}-error`);
+      if (!errEl) return;
+      if (message) {
+        errEl.textContent = message;
+        errEl.classList.remove('hidden');
+        if (input) {
+          input.classList.add('is-invalid');
+          input.setAttribute('aria-invalid', 'true');
+        }
+      } else {
+        errEl.textContent = '';
+        errEl.classList.add('hidden');
+        if (input) {
+          input.classList.remove('is-invalid');
+          input.removeAttribute('aria-invalid');
+        }
+      }
+    }
+
+    function clearAllFieldErrors() {
+      fieldNames.forEach((f) => setFieldError(f, ''));
+    }
+
+    function updatePasswordChecklist(value, markUnmetAsError = false) {
+      let allMet = true;
+      for (const [ruleKey, testFn] of Object.entries(PASSWORD_CHECKS)) {
+        const li = rulesList.querySelector(`[data-rule="${ruleKey}"]`);
+        const icon = li?.querySelector('.rule-icon');
+        const met = testFn(value);
+        if (!met) allMet = false;
+        if (li) {
+          li.classList.toggle('met', met);
+          li.classList.toggle('unmet', !met && (markUnmetAsError || value.length > 0));
+        }
+        if (icon) {
+          icon.textContent = met ? '✓' : '○';
+        }
+      }
+      return allMet;
+    }
+
+    function validateForm() {
+      const errors = {};
+      const nameVal = form.name.value.trim();
+      const studentIdVal = form.studentId.value.trim();
+      const emailVal = form.email.value.trim();
+      const passwordVal = form.password.value;
+      const confirmVal = form.confirmPassword.value;
+
+      if (!nameVal) {
+        errors.name = 'Full Name is required.';
+      } else if (nameVal.length < 2) {
+        errors.name = 'Full Name must be at least 2 characters.';
+      }
+
+      if (!studentIdVal) {
+        errors.studentId = 'Registration Number is required.';
+      } else if (studentIdVal.length < 3) {
+        errors.studentId = 'Registration Number must be at least 3 characters.';
+      } else if (!/^[A-Za-z0-9._-]+$/.test(studentIdVal)) {
+        errors.studentId = 'Registration Number can only contain letters, numbers, dots, underscores, or hyphens.';
+      }
+
+      if (!emailVal) {
+        errors.email = 'College Email is required.';
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+        errors.email = 'Enter a valid college email address.';
+      }
+
+      const rulesMet = updatePasswordChecklist(passwordVal, true);
+      if (!passwordVal || !passwordVal.trim()) {
+        errors.password = 'Password is required.';
+      } else if (!rulesMet) {
+        errors.password = 'Password must meet all requirements listed above.';
+      }
+
+      if (!confirmVal || !confirmVal.trim()) {
+        errors.confirmPassword = 'Confirm Password is required.';
+      } else if (passwordVal !== confirmVal) {
+        errors.confirmPassword = 'Passwords do not match.';
+      }
+
+      return errors;
+    }
+
+    form.password.addEventListener('input', () => {
+      updatePasswordChecklist(form.password.value, false);
+      setFieldError('password', '');
+      if (form.confirmPassword.value) {
+        setFieldError(
+          'confirmPassword',
+          form.password.value === form.confirmPassword.value ? '' : 'Passwords do not match.'
+        );
+      }
+    });
+
+    form.confirmPassword.addEventListener('input', () => {
+      if (!form.confirmPassword.value) {
+        setFieldError('confirmPassword', '');
+        return;
+      }
+      setFieldError(
+        'confirmPassword',
+        form.password.value === form.confirmPassword.value ? '' : 'Passwords do not match.'
+      );
+    });
+
+    ['name', 'studentId', 'email'].forEach((field) => {
+      form[field].addEventListener('input', () => setFieldError(field, ''));
+    });
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       window.RadioUI.showAlert(alertBox, '');
+      clearAllFieldErrors();
+
+      const errors = validateForm();
+      const errorEntries = Object.entries(errors);
+      if (errorEntries.length > 0) {
+        errorEntries.forEach(([field, msg]) => setFieldError(field, msg));
+        const firstInvalid = document.getElementById(errorEntries[0][0]);
+        if (firstInvalid) firstInvalid.focus();
+        return;
+      }
+
       const payload = {
         name: form.name.value.trim(),
         studentId: form.studentId.value.trim(),
@@ -74,21 +222,31 @@
         password: form.password.value,
         confirmPassword: form.confirmPassword.value,
       };
-      if (payload.password !== payload.confirmPassword) {
-        window.RadioUI.showAlert(alertBox, 'Passwords do not match.');
-        return;
-      }
+
       submitBtn.disabled = true;
       submitBtn.textContent = 'Creating account…';
       try {
         const data = await window.RadioAPI.post('/api/auth/register', payload);
         form.reset();
+        clearAllFieldErrors();
+        updatePasswordChecklist('', false);
         window.RadioUI.showAlert(
           alertBox,
           data.message || 'Account created! Check your inbox for the verification link (expires in 24 hours).',
           'success'
         );
       } catch (err) {
+        if (Array.isArray(err.details) && err.details.length > 0) {
+          for (const detail of err.details) {
+            if (detail.field && fieldNames.includes(detail.field)) {
+              setFieldError(detail.field, detail.message);
+            }
+          }
+        } else if (err.code === 'STUDENT_ID_EXISTS') {
+          setFieldError('studentId', err.message);
+        } else if (err.code === 'EMAIL_EXISTS' || err.code === 'EMAIL_DOMAIN_NOT_ALLOWED') {
+          setFieldError('email', err.message);
+        }
         window.RadioUI.showAlert(alertBox, err.message);
       } finally {
         submitBtn.disabled = false;

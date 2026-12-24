@@ -33,8 +33,8 @@
 
       <form id="login-form">
         <div class="field">
-          <label for="email">Email Address</label>
-          <input class="input" id="email" name="email" type="email" required autocomplete="email" placeholder="you@tce.edu" />
+          <label id="email-label" for="email">Registered Email Address</label>
+          <input class="input" id="email" name="email" type="email" required autocomplete="email" placeholder="Registered Email Address" />
         </div>
         <div class="field">
           <label for="password">Password</label>
@@ -53,10 +53,13 @@
   <script src="/js/api.js"></script>
   <script src="/js/ui.js"></script>
   <script>
+    window.RadioUI.initPasswordToggles();
+
     const tabStudent = document.getElementById('tab-student');
     const tabAdmin = document.getElementById('tab-admin');
     const heading = document.getElementById('login-heading');
     const sub = document.getElementById('login-sub');
+    const emailLabel = document.getElementById('email-label');
     const studentLinks = document.getElementById('student-links');
     const alertBox = document.getElementById('login-alert');
     const form = document.getElementById('login-form');
@@ -73,9 +76,10 @@
       tabAdmin.classList.toggle('active', isAdmin);
       heading.textContent = isAdmin ? 'RJ Admin Console' : 'Student Sign In';
       sub.textContent = isAdmin
-        ? 'Sign in with your RJ admin email & password (any email domain is allowed).'
+        ? 'Sign in with your RJ admin email & password.'
         : 'Listen to live campus radio with your verified account.';
-      emailInput.placeholder = isAdmin ? 'admin@example.com' : 'you@tce.edu';
+      emailLabel.textContent = isAdmin ? 'Email Address' : 'Registered Email Address';
+      emailInput.placeholder = isAdmin ? 'admin@example.com' : 'Registered Email Address';
       studentLinks.classList.toggle('hidden', isAdmin);
       window.RadioUI.showAlert(alertBox, '');
       if (updateUrl) {

@@ -98,6 +98,75 @@
     });
   }
 
+  function makeEyeIcon(isVisible) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+
+    if (isVisible) {
+      // eye-off icon
+      const p1 = document.createElementNS(NS, 'path');
+      p1.setAttribute('d', 'M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94');
+      const p2 = document.createElementNS(NS, 'path');
+      p2.setAttribute('d', 'M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19');
+      const p3 = document.createElementNS(NS, 'path');
+      p3.setAttribute('d', 'M14.12 14.12a3 3 0 1 1-4.24-4.24');
+      const line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', '1');
+      line.setAttribute('y1', '1');
+      line.setAttribute('x2', '23');
+      line.setAttribute('y2', '23');
+      svg.append(p1, p2, p3, line);
+    } else {
+      // eye icon
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z');
+      const c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', '12');
+      c.setAttribute('cy', '12');
+      c.setAttribute('r', '3');
+      svg.append(p, c);
+    }
+    return svg;
+  }
+
+  function initPasswordToggles(root = document) {
+    const inputs = root.querySelectorAll('input[type="password"]');
+    inputs.forEach((input) => {
+      if (input.dataset.toggleAttached === 'true') return;
+      input.dataset.toggleAttached = 'true';
+
+      const wrapper = el('div', { className: 'password-field' });
+      input.parentNode.insertBefore(wrapper, input);
+      wrapper.append(input);
+
+      const btn = el('button', {
+        type: 'button',
+        className: 'password-toggle',
+        'aria-label': 'Show password',
+        'aria-pressed': 'false',
+      });
+      btn.append(makeEyeIcon(false));
+
+      btn.addEventListener('click', () => {
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+        clearEl(btn);
+        btn.append(makeEyeIcon(show));
+      });
+
+      wrapper.append(btn);
+    });
+  }
+
   global.RadioUI = {
     el,
     clearEl,
@@ -107,5 +176,6 @@
     toast,
     showAlert,
     bindSidebarToggle,
+    initPasswordToggles,
   };
 })(window);

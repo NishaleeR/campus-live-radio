@@ -31,19 +31,37 @@ const router = express.Router();
 
 const registerSchema = z
   .object({
-    name: z.string().trim().min(2, 'Full name must be at least 2 characters.').max(120),
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Full Name is required.')
+      .min(2, 'Full Name must be at least 2 characters.')
+      .max(120, 'Full Name must be 120 characters or fewer.'),
     studentId: z
       .string()
       .trim()
-      .min(3, 'Student ID must be at least 3 characters.')
-      .max(64)
-      .regex(/^[A-Za-z0-9._-]+$/, 'Student ID can only contain letters, numbers, dots, underscores, or hyphens.'),
-    email: z.string().trim().email('Enter a valid college email address.').max(180),
+      .min(1, 'Registration Number is required.')
+      .min(3, 'Registration Number must be at least 3 characters.')
+      .max(64, 'Registration Number must be 64 characters or fewer.')
+      .regex(/^[A-Za-z0-9._-]+$/, 'Registration Number can only contain letters, numbers, dots, underscores, or hyphens.'),
+    email: z
+      .string()
+      .trim()
+      .min(1, 'College Email is required.')
+      .email('Enter a valid college email address.')
+      .max(180, 'College Email must be 180 characters or fewer.'),
     password: z
       .string()
+      .regex(/\S/, 'Password is required.')
       .min(8, 'Password must be at least 8 characters.')
-      .max(128),
-    confirmPassword: z.string(),
+      .max(128, 'Password must be 128 characters or fewer.')
+      .regex(/[A-Z]/, 'Password must include at least one uppercase letter.')
+      .regex(/[a-z]/, 'Password must include at least one lowercase letter.')
+      .regex(/[0-9]/, 'Password must include at least one number.')
+      .regex(/[^A-Za-z0-9]/, 'Password must include at least one special character.'),
+    confirmPassword: z
+      .string()
+      .refine((val) => val.trim().length > 0, 'Confirm Password is required.'),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: 'Passwords do not match.',
@@ -83,7 +101,7 @@ router.post('/register', registerLimiter, validateBody(registerSchema), async (r
       if (existing.email === normalizedEmail) {
         return next(new AppError(409, 'EMAIL_EXISTS', 'An account with this email already exists.'));
       }
-      return next(new AppError(409, 'STUDENT_ID_EXISTS', 'An account with this student ID already exists.'));
+      return next(new AppError(409, 'STUDENT_ID_EXISTS', 'An account with this Registration Number already exists.'));
     }
 
     const passwordHash = await hashPassword(password);
@@ -120,7 +138,7 @@ router.post('/register', registerLimiter, validateBody(registerSchema), async (r
     });
   } catch (err) {
     if (err && err.code === 11000) {
-      return next(new AppError(409, 'DUPLICATE_ACCOUNT', 'Email or Student ID is already registered.'));
+      return next(new AppError(409, 'DUPLICATE_ACCOUNT', 'Email or Registration Number is already registered.'));
     }
     return next(err);
   }

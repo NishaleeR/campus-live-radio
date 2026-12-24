@@ -55,6 +55,16 @@
   color: var(--text-primary);
   background: rgba(59, 130, 246, 0.14);
 }
+.nav-links a.btn-primary {
+  color: #fff;
+  background: var(--gradient-brand);
+  padding: 6px 12px;
+}
+.nav-links a.btn-primary:hover {
+  color: #fff;
+  background: var(--gradient-brand);
+  filter: brightness(1.08);
+}
 
 .container {
   max-width: 1180px;
