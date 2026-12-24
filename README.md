@@ -5,168 +5,166 @@ One-to-many live campus radio web app where a single RJ (admin) mixes live micro
 - **Audio SFU:** LiveKit Cloud (handles WebRTC signaling & fan-out)
 - **App State & Real-Time Events:** Node.js, Express, Socket.IO
 - **Mixing:** Web Audio API (`micGain` + `musicGain` -> `masterGain` -> single `MediaStreamDestination` track)
-- **Database:** MongoDB 7 with Mongoose
+- **Database & Media Storage:** MongoDB (Mongoose + GridFS for uploaded songs & artwork)
+- **Email Verification:** Brevo HTTPS API (`EMAIL_MODE=brevo`) or local console logs (`EMAIL_MODE=console`)
 - **Frontend:** Pure HTML, CSS, vanilla JavaScript (no build step)
 
 ---
 
-## 1. Prerequisites
-- **Node.js** 20+ (tested on Node 22)
-- **Docker** (for the local MongoDB 7 container)
-- **LiveKit Cloud** account (free tier works: https://cloud.livekit.io)
+## 1. Set Up on a New Laptop
 
----
+### Prerequisites
+- **Git**
+- **Node.js 20+** (tested on Node 22)
+- **MongoDB** — either a local Docker container (`docker-compose.yml`) or a **MongoDB Atlas** free M0 cluster
+- **LiveKit Cloud** account (https://cloud.livekit.io)
+- **Brevo** account (https://www.brevo.com) if testing real email delivery
 
-## 2. Installation
+### Steps
 ```bash
+# 1. Clone the repository
+git clone https://github.com/NishaleeR/campus-live-radio.git
 cd campus-live-radio
+
+# 2. Install dependencies
 npm install
+
+# 3. Create your local environment file (NEVER commit .env)
 cp .env.example .env
-```
 
----
-
-## 3. Environment Configuration (`.env`)
-Generate a strong session secret:
-```bash
+# 4. Generate a SESSION_SECRET and paste it into .env
 openssl rand -hex 32
 ```
 
-Fill in `.env` (never commit `.env`):
-```env
-PORT=3000
-NODE_ENV=development
-APP_URL=http://localhost:3000
-CORS_ORIGIN=http://localhost:3000
+Fill in `.env` with your `MONGODB_URI`, `SESSION_SECRET`, `ALLOWED_EMAIL_DOMAINS`, `LIVEKIT_*`, `ADMIN_*`, and (for real emails) `EMAIL_MODE=brevo`, `BREVO_API_KEY`, and `EMAIL_FROM`.
 
-MONGODB_URI=mongodb://127.0.0.1:27017/campus_live_radio
-SESSION_SECRET=<paste output of openssl rand -hex 32>
-COOKIE_SECURE=false
-
-ALLOWED_EMAIL_DOMAINS=yourcollege.edu
-
-# LiveKit Cloud (https://cloud.livekit.io -> Project Settings -> Keys)
-LIVEKIT_URL=wss://your-project.livekit.cloud
-LIVEKIT_API_KEY=<your livekit api key>
-LIVEKIT_API_SECRET=<your livekit api secret>
-LIVEKIT_ROOM_NAME=campus-live-radio
-
-# Email verification mode: "console" (local dev logs) or "brevo" (HTTPS API for Render free plan)
-EMAIL_MODE=console
-EMAIL_VERIFICATION_TTL_HOURS=24
-BREVO_API_KEY=
-EMAIL_FROM="Campus Live Radio <verified-sender@example.com>"
-
-# Admin seed script only
-ADMIN_NAME="Campus RJ"
-ADMIN_EMAIL="rj@yourcollege.edu"
-ADMIN_PASSWORD="<strong-admin-password>"
-```
-
-### Setting up Brevo (Recommended for Render Free Plan — No SMTP)
-Render's free plan blocks outbound SMTP ports, so production uses Brevo's HTTPS API (`https://api.brevo.com/v3/smtp/email`):
-1. Create a free account at https://www.brevo.com and complete email verification.
-2. In Brevo, go to **Senders, Domains & Dedicated IPs → Senders** and click **Add a sender**.
-3. Enter your sender **Name** (e.g. `Campus Live Radio`) and a sender **Email** you own (a real Gmail or college email you can open).
-4. Open the confirmation email Brevo sends to that address and click the verification link until it shows **Verified**.
-5. Go to **SMTP & API → API Keys** and click **Generate a new API key**. Name it `campus-live-radio`, copy the key (starts with `xkeysib-`) immediately—Brevo only shows it once.
-6. Set in Render **Environment** (or your local `.env`):
-   - `EMAIL_MODE=brevo`
-   - `BREVO_API_KEY=<your copied Brevo API key>`
-   - `EMAIL_FROM="Campus Live Radio <your-verified-sender-email>"`
-7. Redeploy. Verification links expire after **24 hours**, work **once**, and are never logged in `brevo` mode. Admin accounts never require email verification.
-
----
-
-## 4. Database Setup (Local Docker MongoDB)
-Start MongoDB 7:
+Start local MongoDB (optional if using MongoDB Atlas):
 ```bash
 docker compose up -d mongo
 docker compose ps
 ```
-Wait until `campus-live-radio-mongo` reports `healthy`.
 
-To stop MongoDB later:
+Run tests (requires MongoDB reachable at `127.0.0.1:27017`):
 ```bash
-docker compose down
+npm test
 ```
 
----
-
-## 5. Seed an Admin (RJ) Account
-Admins cannot register through the web form. Create an admin using the CLI script:
-```bash
-npm run seed:admin
-```
-Or pass flags explicitly without saving the password in `.env`:
-```bash
-node server/scripts/seedAdmin.js --name "DJ Nova" --email "rj@yourcollege.edu" --password "YourStrongPassword!"
-```
-
----
-
-## 6. Running the App
+Start the app:
 ```bash
 npm start
-# or for auto-reload during development:
+# or with auto-reload during development:
 npm run dev
 ```
 
 Open:
 - Landing Page: `http://localhost:3000/`
-- Student Register: `http://localhost:3000/register.html`
+- Student Registration: `http://localhost:3000/register.html`
 - Student Login: `http://localhost:3000/login.html`
 - RJ Admin Login: `http://localhost:3000/login.html?tab=admin`
+- Email Verification / Resend: `http://localhost:3000/verify-email.html`
 - Student Radio Player: `http://localhost:3000/radio.html`
 - Health Check: `http://localhost:3000/api/health`
 
-In `EMAIL_MODE=console`, watch the server terminal after a student registers to copy the verification URL (`/verify-email.html?token=...`).
+*(The admin account is synced automatically at startup from `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`. You can also run `npm run seed:admin` manually.)*
 
 ---
 
-## 7. Running Automated Tests
-Make sure the Docker MongoDB container is running, then run:
+## 2. Edit Using Only the Browser (No Laptop Installs)
+
+You can maintain and redeploy this entire project from a browser:
+1. **Quick single-file edits:** Open https://github.com/NishaleeR/campus-live-radio → click any file → click the **pencil icon (Edit this file)** → **Commit changes** to `main`.
+2. **Full VS Code editor in browser (`github.dev`):** Open the repo on GitHub and press `.` (period key) on your keyboard (or visit `https://github.dev/NishaleeR/campus-live-radio`). Edit multiple files, then commit straight to `main` from the Source Control panel.
+3. **Run tests/commands in browser (optional):** Click **Code → Codespaces → Create codespace on main** on GitHub.
+4. Every commit pushed to `main` triggers **automatic redeploy on Render** (if auto-deploy is enabled).
+
+---
+
+## 3. Deploy to Render (Free Web Service + MongoDB Atlas)
+
+See [DEPLOY_RENDER.md](DEPLOY_RENDER.md) for the full MongoDB Atlas setup walkthrough.
+
+### Render Commands
+- **Runtime:** Node
+- **Plan:** Free
+- **Build Command:** `npm install`
+- **Start Command:** `npm run seed:admin; npm start`
+  - *(Current Render service start command is `npm run seed:admin; npm start`. Note that `npm start` also runs `ensureAdminFromEnv()` automatically at startup, so both approaches are safe and idempotent on shell-less free tiers.)*
+- **Health Check Path:** `/api/health`
+- **Auto-Deploy:** Enabled on branch `main`
+
+### Required Render Environment Variables
+| Key | Value |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `COOKIE_SECURE` | `true` |
+| `ALLOWED_EMAIL_DOMAINS` | e.g. `student.tce.edu` (comma-separated) |
+| `MONGODB_URI` | Your MongoDB Atlas connection string (`mongodb+srv://...`) |
+| `SESSION_SECRET` | Random 64-char hex string (click **Generate** in Render) |
+| `LIVEKIT_URL` | Your LiveKit Cloud URL (`wss://...livekit.cloud`) |
+| `LIVEKIT_API_KEY` | Your LiveKit Cloud API Key |
+| `LIVEKIT_API_SECRET` | Your LiveKit Cloud API Secret |
+| `LIVEKIT_ROOM_NAME` | `campus-live-radio` |
+| `EMAIL_MODE` | `brevo` *(or `console` for testing without email)* |
+| `EMAIL_VERIFICATION_TTL_HOURS` | `24` |
+| `BREVO_API_KEY` | Your Brevo API key (`xkeysib-...`) |
+| `EMAIL_FROM` | `Campus Live Radio <your-verified-brevo-sender-email>` |
+| `ADMIN_NAME` | Your RJ display name |
+| `ADMIN_EMAIL` | Your RJ admin login email (any domain is accepted) |
+| `ADMIN_PASSWORD` | Strong password (min 8 chars) |
+| `MAX_AUDIO_UPLOAD_MB` | `25` |
+| `MAX_ARTWORK_UPLOAD_MB` | `5` |
+
+*(Render sets `PORT` and `RENDER_EXTERNAL_URL` automatically; `APP_URL` and `CORS_ORIGIN` fall back to `RENDER_EXTERNAL_URL` when unset.)*
+
+### Verify Deployment
+1. Open `https://<your-service>.onrender.com/api/health` and confirm:
+   - `"storage": "mongodb-gridfs"`
+   - `"mongodbConfigured": true`
+   - `"sessionSecretConfigured": true`
+   - `"livekitConfigured": true`
+   - `"emailMode": "brevo"`
+   - `"brevoConfigured": true`
+2. Open `/login.html?tab=admin` and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+
+---
+
+## 4. Setting up Brevo Email Verification (No SMTP)
+Render's free plan blocks outbound SMTP ports, so production uses Brevo's HTTPS API (`https://api.brevo.com/v3/smtp/email`):
+1. Create a free account at https://www.brevo.com.
+2. Go to **Senders, Domains & Dedicated IPs → Senders → Add a sender**. Enter `Campus Live Radio` and a real email you can open, then verify it via the email Brevo sends.
+3. Go to **SMTP & API → API Keys → Generate a new API key**. Copy the `xkeysib-...` key immediately.
+4. Set `EMAIL_MODE=brevo`, `BREVO_API_KEY`, and `EMAIL_FROM` in Render **Environment** (or local `.env`) and redeploy.
+5. Verification links expire after **24 hours**, are SHA-256 hashed, work **once**, and only activate after the student taps **"Confirm my email"** (so mail scanners cannot consume them). Neither the API key nor links are logged in `brevo` mode.
+
+*(Note: On Brevo's free plan, Brevo may wrap clickable links in tracking redirects. Emails always include the plain copyable URL beneath the button with instructions to paste it into a browser if Gmail's in-app viewer stalls.)*
+
+---
+
+## 5. Automated Tests
+Make sure MongoDB is running at `127.0.0.1:27017`, then run:
 ```bash
 npm test
 ```
-This runs:
-- `tests/phase1.test.js` — folder structure, `.env.example` secret safety, `/api/health`, security headers, local `/vendor/livekit-client.umd.js`, Socket.IO auth rejection
+Test suites:
+- `tests/phase1.test.js` — folder structure, `.env.example` secret safety, `/api/health`, security headers, local `/vendor/livekit-client.umd.js`, unauthenticated Socket.IO rejection
 - `tests/phase2.test.js` — role-scoped LiveKit JWT verification (admin audio-only publish vs student subscribe-only) & Web Audio mixer invariants
-- `tests/backend.test.js` — full integration test against MongoDB covering registration domain allowlist, email verification, `httpOnly` cookie login, separate admin login, magic-byte upload rejection, real WAV duration extraction, playlist CRUD/reorder, single active broadcast lock (`409`), unique listener counting across tabs, live announcements, and `OFF AIR` state transition
+- `tests/backend.test.js` — registration domain allowlist, anti-scanner `GET` + `POST` verification, `httpOnly` cookie login, separate admin login (`USE_ADMIN_LOGIN` & bad-hash repair), magic-byte upload rejection, GridFS `200`/`206` Range streaming, delete cleanup, single active broadcast lock, unique listener counts, announcements, and `OFF AIR` transition
+- `tests/email.test.js` — Brevo HTTPS API payload, zero secret/link logging, rollback on failure, all 4 tightened resend verification cases (`studentId` + `email`), token isolation, expiry, reuse, 60 s cooldown, IP rate limit, and configurable TTL
+- `tests/validation.test.js` — empty/whitespace validation on every registration field, all 5 password complexity rules, mismatch error, `Registration Number` wording, and legacy weak-password login compatibility
 
 ---
 
-## 8. HTTPS for Other Devices (Phones / Tablets / Laptops)
-Browsers block `getUserMedia()` (microphone capture) on plain `http://` except on `localhost`. To broadcast from another device or test across phones on your network:
-
-### Option A: Quick tunnel (recommended for testing across phones)
-Using **ngrok** or **Cloudflare Tunnel**:
-```bash
-cloudflared tunnel --url http://localhost:3000
-# or
-ngrok http 3000
-```
-Set `APP_URL`, `CORS_ORIGIN`, and `COOKIE_SECURE=true` in `.env` to match the HTTPS tunnel URL, then restart the server.
-
-### Option B: Local LAN HTTPS with Caddy + mkcert
-1. Install `mkcert` and `caddy`, run `mkcert -install`.
-2. Generate a cert for your LAN IP (e.g. `192.168.1.25`): `mkcert 192.168.1.25 localhost`.
-3. Proxy HTTPS `:3443` to `http://127.0.0.1:3000` with Caddy.
-4. Update `APP_URL`, `CORS_ORIGIN`, and `COOKIE_SECURE=true` in `.env`.
+## 6. HTTPS for Local Multi-Device Testing
+Browsers block `getUserMedia()` (microphone capture) on plain `http://` except on `localhost`. On Render, HTTPS is automatic (`https://*.onrender.com`). For local testing across phones:
+- Use **Cloudflare Tunnel** (`cloudflared tunnel --url http://localhost:3000`) or **ngrok** (`ngrok http 3000`), and set `APP_URL`, `CORS_ORIGIN`, and `COOKIE_SECURE=true` in `.env` to match the HTTPS tunnel URL.
 
 ---
 
-## 9. Testing a Live Broadcast by Ear (Two Devices + Late Joiner)
-1. **Verify `.env`:** confirm `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `SESSION_SECRET` are set. Check `GET /api/health` shows `livekitConfigured: true`.
-2. **Start & seed:** `docker compose up -d mongo`, `npm run seed:admin`, `npm start`.
-3. **Upload music:** Log in at `/login.html?tab=admin`, go to **Music Library**, upload an MP3/WAV track, click **+ Queue**.
-4. **Go Live (RJ device):** Open **Live Broadcast** console, allow microphone permission (use headphones to avoid acoustic pickup from speakers), click **Go Live**. Confirm `ON AIR` glows and LiveKit status reads *Publishing live mixed audio*.
-5. **Confirm 2 students hear mixed audio:**
-   - Open `/radio.html` on **Device A** (logged in as Student 1) and click **Listen Live**.
-   - Open `/radio.html` on **Device B** (logged in as Student 2) and click **Listen Live**.
-   - On the RJ console, play the queued track, switch mode to **Mic + Music**, and speak. Both students should hear voice **and** music together, see the **RJ speaking** pill, and the RJ listener count should read `2`.
-6. **Confirm late joiner:** Open `/radio.html` as **Student 3** mid-song, click **Listen Live** — audio plays immediately with the current song metadata, announcements, and elapsed timer.
-7. **Confirm tab-count dedupe:** Open a second browser tab logged in as Student 1 — listener count stays `3` (unique users, not tabs).
-8. **Confirm mode switching doesn't drop audio:** Toggle **Mic Only → Music Only → Mic + Music** while students listen — smooth crossfade with no reconnect glitch.
-9. **Confirm End Broadcast:** Click **End Broadcast** — all student browsers disconnect and immediately show `THE RADIO IS CURRENTLY OFF AIR`.
-10. **Confirm student isolation:** In DevTools on a student tab, attempting `POST /api/broadcast/start` returns `403`, and the student LiveKit JWT has `canPublish: false`, `canPublishData: false`.
+## 7. Testing a Live Broadcast by Ear (Two Devices + Late Joiner)
+1. Confirm `/api/health` shows `livekitConfigured: true`.
+2. Sign in at `/login.html?tab=admin`, go to **Music Library**, upload an MP3/WAV track (stored in MongoDB GridFS), and click **+ Queue**.
+3. Open **Live Broadcast** console, allow microphone permission (use headphones to avoid feedback), and click **Go Live**. Confirm `ON AIR` glows.
+4. Open `/radio.html` on **Device A** (Student 1) and **Device B** (Student 2), click **Listen Live**. Play the track, switch mode to **Mic + Music**, and speak — both students should hear voice + music together, see **RJ speaking**, and listener count should read `2`.
+5. Join mid-song on **Device C** (Student 3) — audio plays immediately with current song metadata and announcements.
+6. Open a second tab as Student 1 — listener count stays `3` (unique users, not tabs).
+7. Click **End Broadcast** — all student browsers immediately show `THE RADIO IS CURRENTLY OFF AIR`.
