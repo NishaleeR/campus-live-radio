@@ -177,7 +177,19 @@ describe('Phases 3–5 Integration: Auth, DB, GridFS, Playlist, Broadcast & Sock
       { _id: student1Id },
       { $set: { verificationTokenHash: tokenHash, verificationExpiresAt: expiresAt } }
     );
-    const verifyRes = await fetch(`${baseUrl}/api/auth/verify-email?token=${rawToken}`);
+    // GET is read-only so mail scanners can never consume the token
+    const checkRes = await fetch(`${baseUrl}/api/auth/verify-email?token=${rawToken}`);
+    assert.equal(checkRes.status, 200);
+    const checkBody = await checkRes.json();
+    assert.equal(checkBody.data.requiresConfirmation, true);
+    assert.equal((await User.findById(student1Id)).emailVerified, false);
+
+    // POST confirms and consumes the token once
+    const verifyRes = await fetch(`${baseUrl}/api/auth/verify-email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: rawToken }),
+    });
     assert.equal(verifyRes.status, 200);
 
     // Student login now succeeds and sets httpOnly cookie

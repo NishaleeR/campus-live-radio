@@ -129,7 +129,12 @@ describe('Brevo HTTPS Email Verification, Tightened Resend & Single-Use 24h Toke
       const body = JSON.parse(capturedOptions.body);
       assert.deepEqual(body.sender, { name: 'Campus Live Radio', email: 'verified@tce.edu' });
       assert.deepEqual(body.to, [{ email: 'student@tce.edu', name: 'Priya' }]);
-      assert.ok(body.htmlContent.includes(verifyUrl));
+      assert.ok(body.htmlContent.includes(`href="${verifyUrl}"`));
+      assert.ok(body.htmlContent.includes('Verify Email Address'));
+      assert.ok(body.htmlContent.includes("If the button doesn't open, copy this link and paste it into your browser."));
+      assert.ok(body.htmlContent.includes('Confirm my email'));
+      assert.ok(body.textContent.includes("If the button doesn't open, copy this link and paste it into your browser."));
+      assert.ok(body.textContent.includes(verifyUrl));
       assert.ok(body.textContent.includes('24 hours'));
 
       const combinedLogs = logs.join('\n');
@@ -360,18 +365,36 @@ describe('Brevo HTTPS Email Verification, Tightened Resend & Single-Use 24h Toke
     assert.equal(oldTokenRes.status, 400);
     assert.equal((await oldTokenRes.json()).error.code, 'INVALID_TOKEN');
 
-    // Use tokenA2 -> verifies ONLY Student A, leaves Student B unverified
-    const verifyOk = await origFetch(`${baseUrl}/api/auth/verify-email?token=${tokenA2}`);
+    // Mail-scanner simulation: GET must validate read-only WITHOUT verifying Student A or consuming tokenA2
+    const scannerGet = await origFetch(`${baseUrl}/api/auth/verify-email?token=${tokenA2}`);
+    assert.equal(scannerGet.status, 200);
+    const scannerBody = await scannerGet.json();
+    assert.equal(scannerBody.data.requiresConfirmation, true);
+    assert.equal((await User.findOne({ studentId: 'TCE2026A' })).emailVerified, false, 'GET must never consume token');
+
+    // Confirm tap (POST) -> verifies ONLY Student A, leaves Student B unverified
+    const verifyOk = await origFetch(`${baseUrl}/api/auth/verify-email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: tokenA2 }),
+    });
     assert.equal(verifyOk.status, 200);
     const userA = await User.findOne({ studentId: 'TCE2026A' });
     const userB = await User.findOne({ studentId: 'TCE2026B' });
     assert.equal(userA.emailVerified, true);
     assert.equal(userB.emailVerified, false, 'Student A token must never verify Student B');
 
-    // Reuse tokenA2 -> TOKEN_ALREADY_USED
-    const reuseRes = await origFetch(`${baseUrl}/api/auth/verify-email?token=${tokenA2}`);
+    // Reuse tokenA2 (both GET and POST) -> TOKEN_ALREADY_USED
+    const reuseRes = await origFetch(`${baseUrl}/api/auth/verify-email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: tokenA2 }),
+    });
     assert.equal(reuseRes.status, 400);
     assert.equal((await reuseRes.json()).error.code, 'TOKEN_ALREADY_USED');
+    const reuseGet = await origFetch(`${baseUrl}/api/auth/verify-email?token=${tokenA2}`);
+    assert.equal(reuseGet.status, 400);
+    assert.equal((await reuseGet.json()).error.code, 'TOKEN_ALREADY_USED');
 
     // CASE 4: Matching account already verified -> send nothing, return ALREADY_VERIFIED
     const case4 = await postResend(

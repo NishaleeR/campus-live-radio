@@ -44,14 +44,15 @@ function escapeHtmlBasic(str) {
 
 function buildVerificationEmailContent({ name, verifyUrl, ttlHours }) {
   const safeName = escapeHtmlBasic(name);
-  const safeUrl = encodeURI(verifyUrl);
+  const safeHref = escapeHtmlBasic(verifyUrl);
 
   const textContent = [
     `Hi ${name},`,
     '',
     'Thanks for registering for Campus Live Radio.',
-    'Please verify your college email address by opening the link below:',
+    'Open the link below and tap "Confirm my email" to verify your college email address:',
     '',
+    "If the button doesn't open, copy this link and paste it into your browser.",
     verifyUrl,
     '',
     `This link can only be used once and expires in ${ttlHours} hours.`,
@@ -63,18 +64,18 @@ function buildVerificationEmailContent({ name, verifyUrl, ttlHours }) {
       <h2 style="margin: 0 0 12px; color: #67e8f9;">Campus Live Radio</h2>
       <p style="margin: 0 0 16px; color: #e2e8f0;">Hi ${safeName},</p>
       <p style="margin: 0 0 24px; color: #cbd5e1; line-height: 1.5;">
-        Thanks for registering! Please verify your college email address to activate your listener account.
+        Thanks for registering! Tap the button below and then choose <strong>Confirm my email</strong> to activate your listener account.
       </p>
       <p style="margin: 0 0 24px;">
-        <a href="${safeUrl}" style="display: inline-block; padding: 12px 24px; border-radius: 8px; background: #3b82f6; color: #ffffff; text-decoration: none; font-weight: bold;">
+        <a href="${safeHref}" style="display: inline-block; padding: 12px 24px; border-radius: 8px; background: #3b82f6; color: #ffffff; text-decoration: none; font-weight: bold;">
           Verify Email Address
         </a>
       </p>
       <p style="margin: 0 0 8px; font-size: 13px; color: #94a3b8;">
-        Or copy and paste this link into your browser:
+        If the button doesn't open, copy this link and paste it into your browser.
       </p>
-      <p style="margin: 0 0 20px; font-size: 12px; word-break: break-all; color: #67e8f9;">
-        ${escapeHtmlBasic(verifyUrl)}
+      <p style="margin: 0 0 20px; font-size: 12px; word-break: break-all; color: #67e8f9; user-select: all;">
+        ${safeHref}
       </p>
       <p style="margin: 0; font-size: 12px; color: #94a3b8;">
         This link works once and expires in ${ttlHours} hours. If you did not create this account, you can ignore this email.

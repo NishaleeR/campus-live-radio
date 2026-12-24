@@ -4,6 +4,25 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Verify Email — Campus Live Radio</title>
+  <!-- Critical inline fallback styles so Android/Gmail WebView NEVER shows a blank page while external CSS loads -->
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #070b1a;
+      color: #f1f5f9;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .initial-status {
+      padding: 12px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(14, 165, 233, 0.12);
+      color: #e0f2fe;
+      font-size: 0.92rem;
+      margin-bottom: 14px;
+    }
+  </style>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/tokens.css" />
   <link rel="stylesheet" href="/css/base.css" />
@@ -19,8 +38,16 @@
 
   <main class="auth-shell">
     <section class="card auth-card">
+      <p class="subtle" style="margin-bottom:6px; font-weight:600; color:#67e8f9;">Campus Live Radio</p>
       <h1 style="font-size:1.55rem; margin-bottom:10px;">Email Verification</h1>
-      <div id="verify-alert" class="hidden" role="alert"></div>
+
+      <!-- Always shows visible status immediately when a link is opened (never blank) -->
+      <div id="verify-alert" class="initial-status" role="alert">Loading…</div>
+
+      <div id="confirm-wrap" class="hidden" style="margin-bottom:18px;">
+        <button id="confirm-email-btn" type="button" class="btn btn-primary" style="width:100%;">Confirm my email</button>
+      </div>
+
       <div id="verify-actions" class="hidden" style="margin-bottom:18px;">
         <a class="btn btn-primary" href="/login.html" style="width:100%;">Go to Student Login</a>
       </div>
@@ -43,15 +70,32 @@
     </section>
   </main>
 
+  <noscript>
+    <div style="max-width:440px; margin:16px auto; padding:14px; border-radius:8px; background:#3f1d2e; color:#fecaca; font-family:system-ui,sans-serif; text-align:center;">
+      JavaScript is disabled in this browser view. Please copy the verification link and open it in Chrome.
+    </div>
+  </noscript>
+
   <script src="/js/api.js"></script>
   <script src="/js/ui.js"></script>
   <script>
     const alertBox = document.getElementById('verify-alert');
+    const confirmWrap = document.getElementById('confirm-wrap');
+    const confirmBtn = document.getElementById('confirm-email-btn');
     const actions = document.getElementById('verify-actions');
     const resendStudentIdInput = document.getElementById('resend-student-id');
     const resendEmailInput = document.getElementById('resend-email');
     const resendBtn = document.getElementById('resend-btn');
     const token = new URLSearchParams(window.location.search).get('token');
+
+    function showStatus(message, type) {
+      if (window.RadioUI && typeof window.RadioUI.showAlert === 'function') {
+        window.RadioUI.showAlert(alertBox, message, type);
+      } else {
+        alertBox.textContent = message;
+        alertBox.className = 'initial-status';
+      }
+    }
 
     function setFieldError(inputEl, errId, message) {
       const errEl = document.getElementById(errId);
@@ -82,27 +126,67 @@
     );
 
     if (token) {
+      showStatus('Loading… Checking your verification link.', 'warn');
+      // Read-only GET check: NEVER consumes the token on page load (protects against mail scanners!)
       window.RadioAPI.get(`/api/auth/verify-email?token=${encodeURIComponent(token)}`)
         .then((data) => {
-          window.RadioUI.showAlert(alertBox, data.message || 'Email verified!', 'success');
-          actions.classList.remove('hidden');
+          showStatus(
+            data.message || 'Tap "Confirm my email" below to verify your Campus Live Radio account.',
+            'success'
+          );
+          confirmWrap.classList.remove('hidden');
         })
         .catch((err) => {
+          confirmWrap.classList.add('hidden');
           if (err.code === 'TOKEN_ALREADY_USED') {
-            window.RadioUI.showAlert(alertBox, err.message, 'warn');
+            showStatus(err.message, 'warn');
             actions.classList.remove('hidden');
           } else {
-            window.RadioUI.showAlert(alertBox, err.message, 'error');
+            showStatus(
+              err.message || 'Could not validate this link. Please request a fresh link below.',
+              'error'
+            );
             resendStudentIdInput.focus();
           }
         });
+    } else {
+      showStatus('Enter your Registration Number and Registered Email Address below to receive a verification link.', 'warn');
     }
+
+    confirmBtn.addEventListener('click', async () => {
+      if (!token) return;
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = 'Confirming…';
+      showStatus('Confirming your email address…', 'warn');
+      try {
+        const data = await window.RadioAPI.post('/api/auth/verify-email', { token });
+        confirmWrap.classList.add('hidden');
+        showStatus(data.message || 'Your email has been verified!', 'success');
+        actions.classList.remove('hidden');
+      } catch (err) {
+        confirmWrap.classList.add('hidden');
+        if (err.code === 'TOKEN_ALREADY_USED') {
+          showStatus(err.message, 'warn');
+          actions.classList.remove('hidden');
+        } else {
+          showStatus(
+            err.message || 'Unable to confirm your email right now. Please try opening this link in Chrome or request a new link below.',
+            'error'
+          );
+          resendStudentIdInput.focus();
+        }
+      } finally {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = 'Confirm my email';
+      }
+    });
 
     document.getElementById('resend-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      window.RadioUI.showAlert(alertBox, '');
+      showStatus('', 'error');
       clearFieldErrors();
       actions.classList.add('hidden');
+      confirmWrap.classList.add('hidden');
 
       const studentId = resendStudentIdInput.value.trim();
       const email = resendEmailInput.value.trim();
@@ -130,25 +214,25 @@
       resendBtn.textContent = 'Sending…';
       try {
         const data = await window.RadioAPI.post('/api/auth/resend-verification', { studentId, email });
-        window.RadioUI.showAlert(alertBox, data.message, 'success');
+        showStatus(data.message, 'success');
       } catch (err) {
         if (err.code === 'ALREADY_VERIFIED') {
-          window.RadioUI.showAlert(alertBox, err.message, 'warn');
+          showStatus(err.message, 'warn');
           actions.classList.remove('hidden');
         } else if (err.code === 'EMAIL_MISMATCH') {
           setFieldError(resendEmailInput, 'resend-email-error', err.message);
-          window.RadioUI.showAlert(alertBox, err.message, 'error');
+          showStatus(err.message, 'error');
         } else if (err.code === 'REGISTRATION_NUMBER_MISMATCH') {
           setFieldError(resendStudentIdInput, 'resend-student-id-error', err.message);
-          window.RadioUI.showAlert(alertBox, err.message, 'error');
+          showStatus(err.message, 'error');
         } else if (Array.isArray(err.details) && err.details.length > 0) {
           for (const d of err.details) {
             if (d.field === 'studentId') setFieldError(resendStudentIdInput, 'resend-student-id-error', d.message);
             if (d.field === 'email') setFieldError(resendEmailInput, 'resend-email-error', d.message);
           }
-          window.RadioUI.showAlert(alertBox, err.message, 'error');
+          showStatus(err.message, 'error');
         } else {
-          window.RadioUI.showAlert(alertBox, err.message, 'error');
+          showStatus(err.message, 'error');
         }
       } finally {
         resendBtn.disabled = false;
